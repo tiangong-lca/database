@@ -30,8 +30,8 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-28
-lastReviewedCommit: 27edfe81f9c5183949b8a30d2d383eed3f1e4973
+lastReviewedAt: 2026-11-29
+lastReviewedCommit: 17b863360624135e51bad780b926fccef8a40d3a
 lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
 related:
   - ../../AGENTS.md
