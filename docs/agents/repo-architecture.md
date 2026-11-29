@@ -30,8 +30,8 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-28
-lastReviewedCommit: 27edfe81f9c5183949b8a30d2d383eed3f1e4973
+lastReviewedAt: 2026-11-29
+lastReviewedCommit: 17b863360624135e51bad780b926fccef8a40d3a
 lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
 related:
   - ../../AGENTS.md
@@ -1719,7 +1719,7 @@ required, canonical, nonempty and independent of the optional user filter):
 | Exchanges | `portal_list_process_exchanges_v2` | `p_allowed_brands`, existing v1 arguments | Exchange page v1 |
 | Summary | `portal_catalog_summary_v2` | `p_allowed_brands` | Summary v1 |
 | Hybrid | `portal_hybrid_search_v3` | `p_allowed_brands`, existing v2 arguments | Candidate page v3 |
-| Sitemap | `portal_sitemap_entries_v2`, `portal_sitemap_manifest_v2`, `portal_sitemap_shard_v2` | `p_allowed_brands`, respective existing v1 arguments | Existing sitemap payloads |
+| Sitemap | `portal_sitemap_entries_v2`, `portal_sitemap_manifest_v2`, `portal_sitemap_shard_v2`, `portal_sitemap_shard_v3` | `p_allowed_brands`, respective existing v1 arguments | Existing sitemap payloads (`v2` keeps `portal.public-sitemap-shard.v1`; `v3` returns `portal.public-sitemap-shard.v2`) |
 | Flow links | `portal_flow_link_eligibility_v1` | `p_allowed_brands`, bounded exact `p_flow_refs` (maximum 50) | Exact id/version/linkable array |
 | LCIA | `portal_get_published_lcia_values_v2` | `p_allowed_brands`, existing v1 arguments | Published LCIA page v1 |
 
@@ -2131,6 +2131,34 @@ versions rather than latest datasets. Both additive APIs keep the existing
 restricted executor, capability admission and eight-second timeout; no projection,
 writer, persistent cache or index is added. Portal adoption belongs to its own
 reviewed delivery and must follow deployed Database capability verification.
+
+### Portal sitemap shard v3 `availableLocales` (Database #1034)
+
+Migrations `20261129080500_prepare_portal_sitemap_locales.sql` (Phase A) and
+`20261129080501_portal_sitemap_shard_v3_available_locales.sql` (Phase B) add
+`available_locales text[] not null default '{}'::text[]` to
+`private.display_sitemap_rows_v1`, validated by canonical CHECK constraint
+`d1034_display_sitemap_rows_available_locales_chk`, and expose
+`api.portal_sitemap_shard_v3(p_allowed_brands text[], p_shard_cursor text)`
+returning `portal.public-sitemap-shard.v2`
+(`contracts/portal/portal.public-sitemap-shard.v2.schema.json`).
+
+`private.display_sitemap_locales_v1(p_card jsonb)` derives each row's
+`availableLocales` synchronously inside `private.display_sync_sitemap_row_v1()`
+from non-empty authored text in `card -> 'names'` and `card -> 'summary'` only
+(excluding geography labels, classifications and contacts), normalizing primary
+language subtags (`zh` -> `zh-CN`, `en` -> `en`, `de` -> `de`, `fr` -> `fr`)
+into canonical order `["zh-CN", "en", "de", "fr"]` without fabricating
+untranslated locales (datasets with no supported locale text store `[]`).
+`api.portal_sitemap_shard_v3` (`statement_timeout=8s`) delegates to
+`private.display_api_sitemap_shard_v2(p_shard_cursor text)`
+(`statement_timeout=4s`, `work_mem=8MB`) under `portal_display_executor`
+ownership, `PORTAL-CATALOG-01` capability admission, `anon`/`authenticated`
+grants, forced-RLS deployment scope, and the 4,096-item / 2 MiB JSON budgets.
+Retained `api.portal_sitemap_shard_v1`, `api.portal_sitemap_shard_v2`, and
+`contracts/portal/portal.public-sitemap-shard.v1.schema.json` remain unchanged
+so deployed `web-portal` strict Zod parsers continue operating cleanly during
+rollout.
 
 
 ## Current Result library catalog

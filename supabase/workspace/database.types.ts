@@ -2198,6 +2198,10 @@ export type Database = {
         Args: { p_allowed_brands: string[]; p_shard_cursor: string }
         Returns: Json
       }
+      portal_sitemap_shard_v3: {
+        Args: { p_allowed_brands: string[]; p_shard_cursor: string }
+        Returns: Json
+      }
       processes_embedding_ft_input: {
         Args: { proc: Database["public"]["Tables"]["processes"]["Row"] }
         Returns: string

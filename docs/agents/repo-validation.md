@@ -32,8 +32,8 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-28
-lastReviewedCommit: 27edfe81f9c5183949b8a30d2d383eed3f1e4973
+lastReviewedAt: 2026-11-29
+lastReviewedCommit: 17b863360624135e51bad780b926fccef8a40d3a
 lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
 related:
   - ../../AGENTS.md
@@ -106,6 +106,23 @@ supabase start
 supabase db reset
 supabase migration list
 ```
+
+## Portal sitemap shard v3 `availableLocales` (#1034)
+
+Run `python3 scripts/check_portal_json_schemas.py` and
+`python3 scripts/build_portal_contract_types.py --check` to verify Draft 2020-12
+compilation and zero generated-type drift for
+`contracts/portal/portal.public-sitemap-shard.v2.schema.json` while retaining
+`portal.public-sitemap-shard.v1.schema.json` byte-identical. On a blank PG17
+replay, run `supabase/tests/20261129_portal_sitemap_shard_v3_available_locales.sql`
+alongside `20260805_full_schema_cutover.sql`,
+`20260806_api_contract_closure.sql`, `20260825_portal_public_catalog_v1.sql`,
+`20261010_portal_display_readers.sql`, `20261010_portal_display_brand_foundation.sql`,
+and `20260827_portal_sitemap_shards_v1.sql`. Also verify an existing-row upgrade
+from predecessor head `20261127120000` through `20261129080501` (backfill parity
+plus live PostgREST HTTP responses for both untouched `portal_sitemap_shard_v2`
+and new `portal_sitemap_shard_v3`), and regenerate `supabase/workspace/` twice
+from a blank candidate reset with zero diff.
 
 ## Portal search notifications (#972)
 

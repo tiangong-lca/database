@@ -27090,6 +27090,34 @@ end $$;
 ALTER FUNCTION "api"."portal_sitemap_shard_v2"("p_allowed_brands" "text"[], "p_shard_cursor" "text") OWNER TO "portal_display_executor";
 
 
+CREATE OR REPLACE FUNCTION "api"."portal_sitemap_shard_v3"("p_allowed_brands" "text"[], "p_shard_cursor" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    SET "statement_timeout" TO '8s'
+    AS $$
+declare
+  result jsonb;
+  old_brands text := current_setting('portal.display_brands', true);
+  old_global text := current_setting('portal.display_global', true);
+  old_filter text := current_setting('portal.display_filter_brand', true);
+begin
+  perform private.portal_display_begin_request_v1(p_allowed_brands, '{}'::jsonb);
+  result := private.display_api_sitemap_shard_v2(p_shard_cursor);
+  perform set_config('portal.display_brands', coalesce(old_brands, ''), true);
+  perform set_config('portal.display_global', coalesce(old_global, ''), true);
+  perform set_config('portal.display_filter_brand', coalesce(old_filter, ''), true);
+  return result;
+end
+$$;
+
+
+ALTER FUNCTION "api"."portal_sitemap_shard_v3"("p_allowed_brands" "text"[], "p_shard_cursor" "text") OWNER TO "portal_display_executor";
+
+
+COMMENT ON FUNCTION "api"."portal_sitemap_shard_v3"("p_allowed_brands" "text"[], "p_shard_cursor" "text") IS 'Brand-scoped, output-bounded latest-visible Process/Flow sitemap shard v2 including per-item canonical availableLocales for one opaque stable-hash shard cursor.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."processes" (
     "id" "uuid" NOT NULL,
     "json" "jsonb",
@@ -59251,6 +59279,117 @@ $_$;
 ALTER FUNCTION "private"."display_api_sitemap_shard_v1"("p_shard_cursor" "text") OWNER TO "portal_display_executor";
 
 
+CREATE OR REPLACE FUNCTION "private"."display_api_sitemap_shard_v2"("p_shard_cursor" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER PARALLEL RESTRICTED
+    SET "search_path" TO ''
+    SET "statement_timeout" TO '4s'
+    SET "work_mem" TO '8MB'
+    SET "plan_cache_mode" TO 'force_custom_plan'
+    SET "max_parallel_workers_per_gather" TO '0'
+    SET "jit" TO 'off'
+    SET "row_security" TO 'on'
+    AS $_$
+declare
+  v_cursor jsonb;
+  v_expected_cursor jsonb;
+  v_bucket integer;
+  v_items jsonb;
+  v_result jsonb;
+begin
+  if p_shard_cursor is null
+     or pg_catalog.octet_length(p_shard_cursor) not between 1 and 4096
+     or p_shard_cursor ~ '[[:space:]]' then
+    raise exception using errcode = '22023', message = 'invalid portal request';
+  end if;
+
+  v_cursor := private.display_cursor_decode_v1(p_shard_cursor);
+  if v_cursor is null
+     or pg_catalog.jsonb_typeof(v_cursor) <> 'object'
+     or (select pg_catalog.count(*) from pg_catalog.jsonb_object_keys(v_cursor)) <> 4
+     or coalesce(v_cursor ->> 'bucket', '') !~ '^([0-9]|[1-5][0-9]|6[0-3])$' then
+    raise exception using errcode = '22023', message = 'invalid portal request';
+  end if;
+  v_bucket := (v_cursor ->> 'bucket')::integer;
+  v_expected_cursor := pg_catalog.jsonb_build_object(
+    'v', 1,
+    'scope', 'sitemap-shard',
+    'bucket', v_bucket,
+    'shardCount', 64
+  );
+
+  if v_cursor is distinct from v_expected_cursor
+     or private.display_cursor_encode_v1(v_expected_cursor) <>
+       p_shard_cursor then
+    raise exception using errcode = '22023', message = 'invalid portal request';
+  end if;
+
+  perform private.display_assert_catalog_projection_contract_v1();
+  perform private.display_assert_catalog_facet_contract_v1();
+  perform private.display_assert_sitemap_projection_v1();
+
+  with latest as materialized (
+    select distinct on (projection.dataset_kind, projection.id)
+      projection.dataset_kind,
+      projection.id,
+      projection.version,
+      projection.modified_at,
+      projection.available_locales
+    from private.display_sitemap_rows_v1 as projection
+    where projection.shard_no = v_bucket
+      and projection.contract_version = 1
+    order by projection.dataset_kind,
+      projection.id,
+      projection.version desc,
+      projection.modified_at desc
+    limit 4097
+  )
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'key', pg_catalog.jsonb_build_object(
+      'kind', latest.dataset_kind,
+      'id', latest.id::text,
+      'version', latest.version
+    ),
+    'modifiedAt', private.display_timestamp_v1(latest.modified_at),
+    'availableLocales', pg_catalog.to_jsonb(latest.available_locales)
+  ) order by latest.dataset_kind, latest.id), '[]'::jsonb)
+  into v_items
+  from latest;
+
+  if pg_catalog.jsonb_array_length(v_items) > 4096 then
+    raise exception using
+      errcode = 'P0001',
+      message = 'portal sitemap unavailable';
+  end if;
+
+  v_result := pg_catalog.jsonb_build_object(
+    'schemaVersion', 'portal.public-sitemap-shard.v2',
+    'shardCursor', p_shard_cursor,
+    'items', v_items
+  );
+  if pg_catalog.octet_length(v_result::text) > 2 * 1024 * 1024 then
+    raise exception using
+      errcode = '54000',
+      message = 'portal sitemap response exceeded its budget';
+  end if;
+  return v_result;
+exception
+  when sqlstate '22023' then
+    raise exception using errcode = '22023', message = 'invalid portal request';
+  when query_canceled then
+    raise exception using
+      errcode = 'P0001',
+      message = 'portal sitemap unavailable';
+  when others then
+    raise exception using
+      errcode = 'P0001',
+      message = 'portal sitemap unavailable';
+end
+$_$;
+
+
+ALTER FUNCTION "private"."display_api_sitemap_shard_v2"("p_shard_cursor" "text") OWNER TO "portal_display_executor";
+
+
 CREATE OR REPLACE FUNCTION "private"."display_assert_card_context_contract_v1"() RETURNS "void"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -69387,6 +69526,65 @@ $_$;
 ALTER FUNCTION "private"."display_search_v3"("p_kind" "text", "p_query" "text", "p_filters" "jsonb", "p_sort" "text", "p_cursor" "text", "p_limit" integer) OWNER TO "portal_display_executor";
 
 
+CREATE OR REPLACE FUNCTION "private"."display_sitemap_locales_v1"("p_card" "jsonb") RETURNS "text"[]
+    LANGUAGE "sql" IMMUTABLE PARALLEL SAFE
+    SET "search_path" TO ''
+    AS $_$
+  with raw_items as (
+    select item.value
+    from pg_catalog.jsonb_array_elements(
+      case pg_catalog.jsonb_typeof(p_card -> 'names')
+        when 'array' then p_card -> 'names'
+        else '[]'::jsonb
+      end
+    ) as item(value)
+    union all
+    select item.value
+    from pg_catalog.jsonb_array_elements(
+      case pg_catalog.jsonb_typeof(p_card -> 'summary')
+        when 'array' then p_card -> 'summary'
+        else '[]'::jsonb
+      end
+    ) as item(value)
+  ), mapped as (
+    select distinct
+      case pg_catalog.lower(
+        pg_catalog.split_part(pg_catalog.btrim(raw_items.value ->> 'language'), '-', 1)
+      )
+        when 'zh' then 'zh-CN'
+        when 'en' then 'en'
+        when 'de' then 'de'
+        when 'fr' then 'fr'
+        else null
+      end as locale
+    from raw_items
+    where pg_catalog.jsonb_typeof(raw_items.value) = 'object'
+      and pg_catalog.jsonb_typeof(raw_items.value -> 'language') = 'string'
+      and pg_catalog.jsonb_typeof(raw_items.value -> 'value') = 'string'
+      and pg_catalog.btrim(raw_items.value ->> 'language') ~
+        '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$'
+      and pg_catalog.length(pg_catalog.btrim(raw_items.value ->> 'language')) <= 35
+      and nullif(pg_catalog.btrim(raw_items.value ->> 'value'), '') is not null
+  )
+  select coalesce(
+    pg_catalog.array_agg(
+      mapped.locale
+      order by case mapped.locale
+        when 'zh-CN' then 1
+        when 'en' then 2
+        when 'de' then 3
+        when 'fr' then 4
+      end
+    ) filter (where mapped.locale is not null),
+    '{}'::text[]
+  )
+  from mapped
+$_$;
+
+
+ALTER FUNCTION "private"."display_sitemap_locales_v1"("p_card" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "private"."display_source_v1"("p_kind" "text", "p_json" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE PARALLEL SAFE
     SET "search_path" TO ''
@@ -69844,14 +70042,24 @@ CREATE OR REPLACE FUNCTION "private"."display_sync_sitemap_row_v1"() RETURNS "tr
     SET "search_path" TO ''
     SET "row_security" TO 'on'
     AS $$
+declare
+  v_locales text[];
 begin
+  select private.display_sitemap_locales_v1(parent.card)
+  into v_locales
+  from private.display_catalog_search_rows_v1 as parent
+  where parent.dataset_kind = new.dataset_kind
+    and parent.id = new.id
+    and parent.version = new.version;
+
   insert into private.display_sitemap_rows_v1 (
     dataset_kind,
     id,
     version,
     modified_at,
     shard_no,
-    contract_version
+    contract_version,
+    available_locales
   ) values (
     new.dataset_kind,
     new.id,
@@ -69868,20 +70076,24 @@ begin
         0
       ) / 4
     )::smallint,
-    1
+    1,
+    coalesce(v_locales, '{}'::text[])
   )
   on conflict (dataset_kind, id, version) do update
   set modified_at = excluded.modified_at,
       shard_no = excluded.shard_no,
-      contract_version = excluded.contract_version
+      contract_version = excluded.contract_version,
+      available_locales = excluded.available_locales
   where (
     display_sitemap_rows_v1.modified_at,
     display_sitemap_rows_v1.shard_no,
-    display_sitemap_rows_v1.contract_version
+    display_sitemap_rows_v1.contract_version,
+    display_sitemap_rows_v1.available_locales
   ) is distinct from (
     excluded.modified_at,
     excluded.shard_no,
-    excluded.contract_version
+    excluded.contract_version,
+    excluded.available_locales
   );
   return null;
 end
@@ -110399,6 +110611,24 @@ CREATE TABLE IF NOT EXISTS "private"."display_sitemap_rows_v1" (
     "modified_at" timestamp with time zone NOT NULL,
     "shard_no" smallint NOT NULL,
     "contract_version" smallint NOT NULL,
+    "available_locales" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    CONSTRAINT "d1034_display_sitemap_rows_available_locales_chk" CHECK ((("cardinality"("available_locales") <= 4) AND ("available_locales" <@ ARRAY['zh-CN'::"text", 'en'::"text", 'de'::"text", 'fr'::"text"]) AND ("available_locales" = "array_remove"(ARRAY[
+CASE
+    WHEN ('zh-CN'::"text" = ANY ("available_locales")) THEN 'zh-CN'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('en'::"text" = ANY ("available_locales")) THEN 'en'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('de'::"text" = ANY ("available_locales")) THEN 'de'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('fr'::"text" = ANY ("available_locales")) THEN 'fr'::"text"
+    ELSE NULL::"text"
+END], NULL::"text")))),
     CONSTRAINT "d807_portal_sitemap_rows_v1_contract_version_check" CHECK (("contract_version" = 1)),
     CONSTRAINT "d807_portal_sitemap_rows_v1_dataset_kind_check" CHECK (("dataset_kind" = ANY (ARRAY['process'::"text", 'flow'::"text"]))),
     CONSTRAINT "d807_portal_sitemap_rows_v1_shard_no_check" CHECK ((("shard_no" >= 0) AND ("shard_no" <= 63))),
@@ -110412,6 +110642,10 @@ ALTER TABLE "private"."display_sitemap_rows_v1" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "private"."display_sitemap_rows_v1" IS 'Exact public Process/Flow version and stable 64-way sitemap bucket; contains no card, document, actor, credential, or locator.';
+
+
+
+COMMENT ON COLUMN "private"."display_sitemap_rows_v1"."available_locales" IS 'Canonical Portal locales (ordered distinct subset of zh-CN, en, de, fr) derived strictly from non-empty authored dataset text.';
 
 
 
@@ -122327,6 +122561,12 @@ GRANT ALL ON FUNCTION "api"."portal_sitemap_shard_v2"("p_allowed_brands" "text"[
 
 
 
+REVOKE ALL ON FUNCTION "api"."portal_sitemap_shard_v3"("p_allowed_brands" "text"[], "p_shard_cursor" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "api"."portal_sitemap_shard_v3"("p_allowed_brands" "text"[], "p_shard_cursor" "text") TO "anon";
+GRANT ALL ON FUNCTION "api"."portal_sitemap_shard_v3"("p_allowed_brands" "text"[], "p_shard_cursor" "text") TO "authenticated";
+
+
+
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."processes" TO "anon";
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."processes" TO "authenticated";
 GRANT ALL ON TABLE "public"."processes" TO "service_role";
@@ -124232,6 +124472,10 @@ GRANT ALL ON FUNCTION "private"."display_api_sitemap_shard_v1"("p_shard_cursor" 
 
 
 
+REVOKE ALL ON FUNCTION "private"."display_api_sitemap_shard_v2"("p_shard_cursor" "text") FROM PUBLIC;
+
+
+
 REVOKE ALL ON FUNCTION "private"."display_assert_card_context_contract_v1"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "private"."display_assert_card_context_contract_v1"() TO "portal_display_executor";
 
@@ -124904,6 +125148,10 @@ GRANT ALL ON FUNCTION "private"."display_search_v2"("p_kind" "text", "p_query" "
 
 REVOKE ALL ON FUNCTION "private"."display_search_v3"("p_kind" "text", "p_query" "text", "p_filters" "jsonb", "p_sort" "text", "p_cursor" "text", "p_limit" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "private"."display_search_v3"("p_kind" "text", "p_query" "text", "p_filters" "jsonb", "p_sort" "text", "p_cursor" "text", "p_limit" integer) TO "postgres";
+
+
+
+REVOKE ALL ON FUNCTION "private"."display_sitemap_locales_v1"("p_card" "jsonb") FROM PUBLIC;
 
 
 
