@@ -5,6 +5,24 @@ CREATE TABLE IF NOT EXISTS "private"."display_sitemap_rows_v1" (
     "modified_at" timestamp with time zone NOT NULL,
     "shard_no" smallint NOT NULL,
     "contract_version" smallint NOT NULL,
+    "available_locales" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    CONSTRAINT "d1034_display_sitemap_rows_available_locales_chk" CHECK ((("cardinality"("available_locales") <= 4) AND ("available_locales" <@ ARRAY['zh-CN'::"text", 'en'::"text", 'de'::"text", 'fr'::"text"]) AND ("available_locales" = "array_remove"(ARRAY[
+CASE
+    WHEN ('zh-CN'::"text" = ANY ("available_locales")) THEN 'zh-CN'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('en'::"text" = ANY ("available_locales")) THEN 'en'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('de'::"text" = ANY ("available_locales")) THEN 'de'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('fr'::"text" = ANY ("available_locales")) THEN 'fr'::"text"
+    ELSE NULL::"text"
+END], NULL::"text")))),
     CONSTRAINT "d807_portal_sitemap_rows_v1_contract_version_check" CHECK (("contract_version" = 1)),
     CONSTRAINT "d807_portal_sitemap_rows_v1_dataset_kind_check" CHECK (("dataset_kind" = ANY (ARRAY['process'::"text", 'flow'::"text"]))),
     CONSTRAINT "d807_portal_sitemap_rows_v1_shard_no_check" CHECK ((("shard_no" >= 0) AND ("shard_no" <= 63))),

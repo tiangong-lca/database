@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "portal.public-sitemap-shard.v2.schema.json",
+  "title": "TianGong Portal public sitemap shard v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "shardCursor",
+    "items"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "portal.public-sitemap-shard.v2"
+    },
+    "shardCursor": {
+      "description": "The exact opaque cursor supplied by the manifest and passed to this shard request byte-for-byte.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/SitemapShardItemV2"
+      }
+    }
+  },
+  "$defs": {
+    "PortalLocale": {
+      "description": "Supported Portal locale code.",
+      "type": "string",
+      "enum": [
+        "zh-CN",
+        "en",
+        "de",
+        "fr"
+      ]
+    },
+    "SitemapShardItemV2": {
+      "description": "A locator-free sitemap identity with its canonical set of authored Portal locales.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "modifiedAt",
+        "availableLocales"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "./portal.common-types.v1.schema.json#/$defs/PublicDatasetKey"
+        },
+        "modifiedAt": {
+          "$ref": "./portal.common-types.v1.schema.json#/$defs/DateTime"
+        },
+        "availableLocales": {
+          "description": "Distinct subset of supported Portal locales in canonical order (zh-CN, en, de, fr), derived strictly from non-empty authored dataset text. Empty when no supported locale text is present; untranslated locales are never fabricated.",
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/PortalLocale"
+          }
+        }
+      }
+    }
+  }
+}

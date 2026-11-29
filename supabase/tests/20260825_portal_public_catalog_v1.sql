@@ -285,8 +285,9 @@ select extensions.is(
     from private.api_capability_grants as manifest
     where manifest.capability_id = 'PORTAL-CATALOG-01'
   ),
-  31::bigint,
-  'PORTAL-CATALOG-01 contains seventeen legacy and fourteen display catalogue routines'
+  -- Database #1034 adds brand-scoped api.portal_sitemap_shard_v3.
+  32::bigint,
+  'PORTAL-CATALOG-01 contains seventeen legacy and fifteen display catalogue routines'
 );
 
 select extensions.is(

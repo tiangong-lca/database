@@ -1,0 +1,1 @@
+COMMENT ON COLUMN "private"."display_sitemap_rows_v1"."available_locales" IS 'Canonical Portal locales (ordered distinct subset of zh-CN, en, de, fr) derived strictly from non-empty authored dataset text.';
