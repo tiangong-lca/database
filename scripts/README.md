@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-28
-lastReviewedCommit: 27edfe81f9c5183949b8a30d2d383eed3f1e4973
-lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 added scripts/check_dataset_schema_reference.py and scripts/test_check_dataset_schema_reference.py to verify public table DDL parity with docs/reference/dataset-table-schema-reference.md."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -34,6 +34,8 @@ related:
 # Scripts
 
 This directory contains the command-line helpers used for remote schema export, workspace refresh, change-copying, migration generation, and controlled data migrations.
+
+`check_dataset_schema_reference.py` (tested by `test_check_dataset_schema_reference.py`) parses `supabase/workspace/schemas/public/tables/*/table.sql` offline and fails closed if `docs/reference/dataset-table-schema-reference.md` drifts on any public table, column, PostgreSQL type, nullability, default, primary key, or required pitfall callout.
 
 `render_calculation_admission_proof.py upgrade|transactions --output <new-sql>`
 expands the checked-in calculation-admission SQL's sibling includes into one

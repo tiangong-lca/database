@@ -22,6 +22,7 @@ checkPaths:
   - .docpact/**/*.yaml
   - contracts/portal/**
   - docs/agents/**
+  - docs/reference/**
   - supabase/config.toml
   - supabase/migrations/**
   - supabase/tests/**
@@ -37,9 +38,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-28
-lastReviewedCommit: 27edfe81f9c5183949b8a30d2d383eed3f1e4973
-lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 added atomic guarded batch draft save RPC (api.cmd_dataset_save_draft_batch), service-only pgmq backlog summary RPC (api.svc_pgmq_queue_backlog_summary), and authoritative public dataset table schema reference with drift check."
 related:
   - .docpact/config.yaml
   - docs/agents/repo-validation.md
@@ -89,6 +90,7 @@ Additional governed source docs, not part of the default first-load surface:
 | `README.md` and `README.zh-CN.md` | repo landing context and high-level purpose | repo contract, proof bar, or branch-policy truth |
 | `docs/agents/lca-study-durable-contract.md` | Study identity, persistence, freeze, authorization, concurrency and report review/export/share invariants; P0 offline acceptance examples | Edge public wire schemas, numerical algorithms, or proof of implemented schema/runtime |
 | `docs/agents/lca-study-runtime-contract.md` | W03/W06 persistence and source/task/disclosure; P2 producer intents; P3 review, finalization and named-summary-share authority; current authorization and immutable receipts | Worker numerical semantics, environment qualification, Edge wire ownership or formal publication authority |
+| `docs/reference/dataset-table-schema-reference.md` | Authoritative column names, PostgreSQL types, defaults, primary keys, and schema pitfalls for the nine `public` core tables (verified by `scripts/check_dataset_schema_reference.py`) | Migration history, RLS policies, or RPC implementation details |
 
 ## Load Order
 

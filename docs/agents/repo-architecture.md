@@ -30,9 +30,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-28
-lastReviewedCommit: 27edfe81f9c5183949b8a30d2d383eed3f1e4973
-lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 added atomic guarded batch draft save RPC (api.cmd_dataset_save_draft_batch), service-only pgmq backlog summary RPC (api.svc_pgmq_queue_backlog_summary), and authoritative public dataset table schema reference with drift check."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -53,6 +53,10 @@ limits; method report adoption and actual runtime qualification remain distinct.
 ## Repo Shape
 
 This repo is organized around one checked-in Supabase project plus a generated schema-inspection workspace.
+
+`docs/reference/dataset-table-schema-reference.md` documents the exact columns, PostgreSQL types, nullability, defaults, primary keys, and common query pitfalls (`search_text text[]`, `json jsonb` vs `json_ordered json`, and non-existent columns) for all nine `public` core tables and is kept synchronized against `supabase/workspace/schemas/public/tables/*/table.sql` by `scripts/check_dataset_schema_reference.py`.
+
+`api.cmd_dataset_save_draft_batch` wraps `api.cmd_dataset_save_draft_guarded` for 1–25 non-model owner drafts in deterministic `(table, id, version)` order under `DB-CORE-WRITE-01`, rolling back the entire batch via an internal subtransaction savepoint whenever any item returns `ok = false`. `api.svc_pgmq_queue_backlog_summary` provides a read-only `service_role`-only (`DB-VERIFY-01`) backlog and failure summary across `dataset_extraction_jobs`, `embedding_jobs`, and `webhook_jobs`.
 
 Review submission collects published dependencies for access checks and its
 reference inventory, but keeps those rows read-only. `api.cmd_review_submit`
@@ -1719,7 +1723,7 @@ required, canonical, nonempty and independent of the optional user filter):
 | Exchanges | `portal_list_process_exchanges_v2` | `p_allowed_brands`, existing v1 arguments | Exchange page v1 |
 | Summary | `portal_catalog_summary_v2` | `p_allowed_brands` | Summary v1 |
 | Hybrid | `portal_hybrid_search_v3` | `p_allowed_brands`, existing v2 arguments | Candidate page v3 |
-| Sitemap | `portal_sitemap_entries_v2`, `portal_sitemap_manifest_v2`, `portal_sitemap_shard_v2` | `p_allowed_brands`, respective existing v1 arguments | Existing sitemap payloads |
+| Sitemap | `portal_sitemap_entries_v2`, `portal_sitemap_manifest_v2`, `portal_sitemap_shard_v2`, `portal_sitemap_shard_v3` | `p_allowed_brands`, respective existing v1 arguments | Existing sitemap payloads (`v2` keeps `portal.public-sitemap-shard.v1`; `v3` returns `portal.public-sitemap-shard.v2`) |
 | Flow links | `portal_flow_link_eligibility_v1` | `p_allowed_brands`, bounded exact `p_flow_refs` (maximum 50) | Exact id/version/linkable array |
 | LCIA | `portal_get_published_lcia_values_v2` | `p_allowed_brands`, existing v1 arguments | Published LCIA page v1 |
 
@@ -2131,6 +2135,34 @@ versions rather than latest datasets. Both additive APIs keep the existing
 restricted executor, capability admission and eight-second timeout; no projection,
 writer, persistent cache or index is added. Portal adoption belongs to its own
 reviewed delivery and must follow deployed Database capability verification.
+
+### Portal sitemap shard v3 `availableLocales` (Database #1034)
+
+Migrations `20261129080500_prepare_portal_sitemap_locales.sql` (Phase A) and
+`20261129080501_portal_sitemap_shard_v3_available_locales.sql` (Phase B) add
+`available_locales text[] not null default '{}'::text[]` to
+`private.display_sitemap_rows_v1`, validated by canonical CHECK constraint
+`d1034_display_sitemap_rows_available_locales_chk`, and expose
+`api.portal_sitemap_shard_v3(p_allowed_brands text[], p_shard_cursor text)`
+returning `portal.public-sitemap-shard.v2`
+(`contracts/portal/portal.public-sitemap-shard.v2.schema.json`).
+
+`private.display_sitemap_locales_v1(p_card jsonb)` derives each row's
+`availableLocales` synchronously inside `private.display_sync_sitemap_row_v1()`
+from non-empty authored text in `card -> 'names'` and `card -> 'summary'` only
+(excluding geography labels, classifications and contacts), normalizing primary
+language subtags (`zh` -> `zh-CN`, `en` -> `en`, `de` -> `de`, `fr` -> `fr`)
+into canonical order `["zh-CN", "en", "de", "fr"]` without fabricating
+untranslated locales (datasets with no supported locale text store `[]`).
+`api.portal_sitemap_shard_v3` (`statement_timeout=8s`) delegates to
+`private.display_api_sitemap_shard_v2(p_shard_cursor text)`
+(`statement_timeout=4s`, `work_mem=8MB`) under `portal_display_executor`
+ownership, `PORTAL-CATALOG-01` capability admission, `anon`/`authenticated`
+grants, forced-RLS deployment scope, and the 4,096-item / 2 MiB JSON budgets.
+Retained `api.portal_sitemap_shard_v1`, `api.portal_sitemap_shard_v2`, and
+`contracts/portal/portal.public-sitemap-shard.v1.schema.json` remain unchanged
+so deployed `web-portal` strict Zod parsers continue operating cleanly during
+rollout.
 
 
 ## Current Result library catalog

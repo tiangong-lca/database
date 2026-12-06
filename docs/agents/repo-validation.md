@@ -32,9 +32,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-28
-lastReviewedCommit: 27edfe81f9c5183949b8a30d2d383eed3f1e4973
-lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 added atomic guarded batch draft save RPC (api.cmd_dataset_save_draft_batch), service-only pgmq backlog summary RPC (api.svc_pgmq_queue_backlog_summary), and authoritative public dataset table schema reference with drift check."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -48,6 +48,17 @@ related:
 2. run the minimum proof for that change type
 3. add stronger proof only when the risk actually increases
 4. record exact commands, SQL files, and environments in the PR
+
+## Guarded Batch Draft Save, PGMQ Backlog Summary, and Dataset Schema Reference (#1036)
+
+Run `python3 scripts/check_dataset_schema_reference.py` and
+`python3 -B -m unittest scripts/test_check_dataset_schema_reference.py` to
+verify zero drift between `supabase/workspace/schemas/public/tables/*/table.sql`
+and `docs/reference/dataset-table-schema-reference.md`. On a blank PG17 replay,
+run `supabase/tests/20261206103000_dataset_save_draft_batch_and_pgmq_monitor.sql`
+alongside `20260921_guarded_dataset_save_draft.sql`,
+`20260805_full_schema_cutover.sql`, and `20260806_api_contract_closure.sql`,
+and verify zero drift on `supabase/workspace/` and `supabase/workspace/database.types.ts`.
 
 ## Current Model result collection (#728)
 
@@ -106,6 +117,23 @@ supabase start
 supabase db reset
 supabase migration list
 ```
+
+## Portal sitemap shard v3 `availableLocales` (#1034)
+
+Run `python3 scripts/check_portal_json_schemas.py` and
+`python3 scripts/build_portal_contract_types.py --check` to verify Draft 2020-12
+compilation and zero generated-type drift for
+`contracts/portal/portal.public-sitemap-shard.v2.schema.json` while retaining
+`portal.public-sitemap-shard.v1.schema.json` byte-identical. On a blank PG17
+replay, run `supabase/tests/20261129_portal_sitemap_shard_v3_available_locales.sql`
+alongside `20260805_full_schema_cutover.sql`,
+`20260806_api_contract_closure.sql`, `20260825_portal_public_catalog_v1.sql`,
+`20261010_portal_display_readers.sql`, `20261010_portal_display_brand_foundation.sql`,
+and `20260827_portal_sitemap_shards_v1.sql`. Also verify an existing-row upgrade
+from predecessor head `20261127120000` through `20261129080501` (backfill parity
+plus live PostgREST HTTP responses for both untouched `portal_sitemap_shard_v2`
+and new `portal_sitemap_shard_v3`), and regenerate `supabase/workspace/` twice
+from a blank candidate reset with zero diff.
 
 ## Portal search notifications (#972)
 

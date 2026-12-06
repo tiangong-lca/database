@@ -231,6 +231,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cmd_dataset_save_draft_batch: {
+        Args: { p_audit?: Json; p_items: Json }
+        Returns: Json
+      }
       cmd_dataset_save_draft_guarded: {
         Args: {
           p_audit?: Json
@@ -2198,6 +2202,10 @@ export type Database = {
         Args: { p_allowed_brands: string[]; p_shard_cursor: string }
         Returns: Json
       }
+      portal_sitemap_shard_v3: {
+        Args: { p_allowed_brands: string[]; p_shard_cursor: string }
+        Returns: Json
+      }
       processes_embedding_ft_input: {
         Args: { proc: Database["public"]["Tables"]["processes"]["Row"] }
         Returns: string
@@ -3877,6 +3885,7 @@ export type Database = {
         }
         Returns: Json
       }
+      svc_pgmq_queue_backlog_summary: { Args: never; Returns: Json }
       svc_portal_index_claim_v1: {
         Args: {
           p_allowed_brands: string[]

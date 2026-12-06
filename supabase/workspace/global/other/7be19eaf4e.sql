@@ -1,0 +1,1 @@
+COMMENT ON FUNCTION "api"."portal_sitemap_shard_v3"("p_allowed_brands" "text"[], "p_shard_cursor" "text") IS 'Brand-scoped, output-bounded latest-visible Process/Flow sitemap shard v2 including per-item canonical availableLocales for one opaque stable-hash shard cursor.';

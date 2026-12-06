@@ -137,6 +137,8 @@ jobs:
       - name: Verify deployment workflow contract
         run: |
           python scripts/check_review_metadata_contract.py
+          python3 scripts/check_dataset_schema_reference.py
+          python3 -B -m unittest scripts/test_check_dataset_schema_reference.py
           python scripts/test_resolve_migration_head.py
           python scripts/test_study_reporting_quiescence.py
           python3 scripts/test_configure_derivative_scheduler.py
@@ -243,6 +245,7 @@ jobs:
           supabase test db supabase/tests/20261001_filtered_latest_flow_payloads.sql
           supabase test db supabase/tests/20261002_sources_rls_performance.sql
           supabase test db supabase/tests/20260921_guarded_dataset_save_draft.sql
+          supabase test db supabase/tests/20261206103000_dataset_save_draft_batch_and_pgmq_monitor.sql
           supabase test db supabase/tests/20260526_dataset_extraction_jobs.sql
           supabase test db supabase/tests/20260528_webhook_hook_governance.sql
           supabase test db supabase/tests/20260713_json_ordered_derivative_webhooks.sql
@@ -404,6 +407,7 @@ jobs:
           supabase test db supabase/tests/20261013_dataset_classification_catalog.sql
           supabase test db supabase/tests/20261010_portal_display_brand_foundation.sql
           supabase test db supabase/tests/20261010_portal_display_readers.sql
+          supabase test db supabase/tests/20261129_portal_sitemap_shard_v3_available_locales.sql
           supabase test db supabase/tests/20261112_portal_index_notifications.sql
           supabase test db supabase/tests/20261011_portal_display_exchange_paging.sql
           supabase test db supabase/tests/20261011_portal_display_exchange_kind_filter.sql
