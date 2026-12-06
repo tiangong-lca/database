@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-11-29
-lastReviewedCommit: 17b863360624135e51bad780b926fccef8a40d3a
-lastReviewedNote: "Database #1016 routes the rejection migration and its two-session regression through the Dev contract checks."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 已将批量草稿保存 / pgmq 积压查询 pgTAP 测试与 dataset schema 参考漂移检查接入 Dev 契约工作流，未变更分支绑定与部署策略。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

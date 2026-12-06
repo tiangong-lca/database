@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-11-29
-lastReviewedCommit: 17b863360624135e51bad780b926fccef8a40d3a
-lastReviewedNote: "Database #1016 routes the rejection migration and its two-session regression through the Dev contract checks."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 wired the new batch draft save / pgmq backlog pgTAP suite and dataset schema reference drift check into the Dev contract workflow without changing branch bindings or deployment policy."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
