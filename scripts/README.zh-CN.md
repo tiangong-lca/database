@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-29
-lastReviewedCommit: 17b863360624135e51bad780b926fccef8a40d3a
-lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 新增 scripts/check_dataset_schema_reference.py 与 scripts/test_check_dataset_schema_reference.py，用于离线校验 public 表 DDL 与 docs/reference/dataset-table-schema-reference.md 一致性。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -34,6 +34,8 @@ related:
 # Scripts
 
 这个目录包含用于远程 schema 导出、workspace 刷新、修改复制、migration 生成和受控数据迁移的命令行脚本。
+
+`check_dataset_schema_reference.py`（由 `test_check_dataset_schema_reference.py` 覆盖）离线解析 `supabase/workspace/schemas/public/tables/*/table.sql`，在 `docs/reference/dataset-table-schema-reference.md` 出现表、列、PostgreSQL 类型、可空性、默认值、主键或关键坑点说明漂移时快速失败。
 
 `render_calculation_admission_proof.py upgrade|transactions --output <新SQL路径>`
 将计算提交测试中引用的 fixture 和实际 migration 展开为单一文件，供容器内运行；

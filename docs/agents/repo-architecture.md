@@ -30,9 +30,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-29
-lastReviewedCommit: 17b863360624135e51bad780b926fccef8a40d3a
-lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 added atomic guarded batch draft save RPC (api.cmd_dataset_save_draft_batch), service-only pgmq backlog summary RPC (api.svc_pgmq_queue_backlog_summary), and authoritative public dataset table schema reference with drift check."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -53,6 +53,10 @@ limits; method report adoption and actual runtime qualification remain distinct.
 ## Repo Shape
 
 This repo is organized around one checked-in Supabase project plus a generated schema-inspection workspace.
+
+`docs/reference/dataset-table-schema-reference.md` documents the exact columns, PostgreSQL types, nullability, defaults, primary keys, and common query pitfalls (`search_text text[]`, `json jsonb` vs `json_ordered json`, and non-existent columns) for all nine `public` core tables and is kept synchronized against `supabase/workspace/schemas/public/tables/*/table.sql` by `scripts/check_dataset_schema_reference.py`.
+
+`api.cmd_dataset_save_draft_batch` wraps `api.cmd_dataset_save_draft_guarded` for 1–25 non-model owner drafts in deterministic `(table, id, version)` order under `DB-CORE-WRITE-01`, rolling back the entire batch via an internal subtransaction savepoint whenever any item returns `ok = false`. `api.svc_pgmq_queue_backlog_summary` provides a read-only `service_role`-only (`DB-VERIFY-01`) backlog and failure summary across `dataset_extraction_jobs`, `embedding_jobs`, and `webhook_jobs`.
 
 Review submission collects published dependencies for access checks and its
 reference inventory, but keeps those rows read-only. `api.cmd_review_submit`

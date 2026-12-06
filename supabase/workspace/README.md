@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-11-29
-lastReviewedCommit: 17b863360624135e51bad780b926fccef8a40d3a
-lastReviewedNote: "Database #1028 reviewed review-submit collector optimization, published-reference fast paths, read-only qry_review_submit_scope preview, and atomic REVIEW_SCOPE_DRIFT guard (#1330, #548)."
+lastReviewedAt: 2026-12-06
+lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
+lastReviewedNote: "Database #1036 mirrored api.cmd_dataset_save_draft_batch and api.svc_pgmq_queue_backlog_summary into remote_schema.sql, schemas/api/functions/, and database.types.ts."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
