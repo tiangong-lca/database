@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, auth;
 
-select plan(7);
+select plan(9);
 
 select set_config('request.jwt.claim.role', 'authenticated', true);
 
@@ -304,14 +304,19 @@ select is(
         ('flowproperties'),
         ('flows'),
         ('processes'),
-        ('lifecyclemodels')
+        ('lifecyclemodels'),
+        ('ilcd'),
+        ('lciamethods')
     ) as dataset_tables(table_name)
     where not has_table_privilege('authenticated', format('public.%I', table_name), 'INSERT')
       and not has_table_privilege('authenticated', format('public.%I', table_name), 'UPDATE')
       and not has_table_privilege('authenticated', format('public.%I', table_name), 'DELETE')
+      and not has_table_privilege('authenticated', format('public.%I', table_name), 'TRUNCATE')
+      and not has_table_privilege('authenticated', format('public.%I', table_name), 'REFERENCES')
+      and not has_table_privilege('authenticated', format('public.%I', table_name), 'TRIGGER')
   ),
-  '7',
-  'authenticated role has no raw insert, update, or delete grants on dataset tables after revoke'
+  '9',
+  'authenticated role has no raw insert, update, delete, truncate, references, or trigger grants on any public core table after revoke'
 );
 
 select is(
@@ -325,14 +330,55 @@ select is(
         ('flowproperties'),
         ('flows'),
         ('processes'),
-        ('lifecyclemodels')
+        ('lifecyclemodels'),
+        ('ilcd'),
+        ('lciamethods')
     ) as dataset_tables(table_name)
     where not has_table_privilege('anon', format('public.%I', table_name), 'INSERT')
       and not has_table_privilege('anon', format('public.%I', table_name), 'UPDATE')
       and not has_table_privilege('anon', format('public.%I', table_name), 'DELETE')
+      and not has_table_privilege('anon', format('public.%I', table_name), 'TRUNCATE')
+      and not has_table_privilege('anon', format('public.%I', table_name), 'REFERENCES')
+      and not has_table_privilege('anon', format('public.%I', table_name), 'TRIGGER')
   ),
-  '7',
-  'anon role has no raw insert, update, or delete grants on dataset tables after revoke'
+  '9',
+  'anon role has no raw insert, update, delete, truncate, references, or trigger grants on any public core table after revoke'
+);
+
+select is(
+  (
+    select count(*)::text
+    from (
+      values
+        ('contacts'),
+        ('sources'),
+        ('unitgroups'),
+        ('flowproperties'),
+        ('flows'),
+        ('processes'),
+        ('lifecyclemodels'),
+        ('ilcd'),
+        ('lciamethods')
+    ) as dataset_tables(table_name)
+    where has_table_privilege('authenticated', format('public.%I', table_name), 'SELECT')
+      and has_table_privilege('anon', format('public.%I', table_name), 'SELECT')
+  ),
+  '9',
+  'authenticated and anon roles retain SELECT on all nine public core tables'
+);
+
+select throws_ok(
+  $$
+    do $inner$
+    begin
+      execute 'set local role authenticated';
+      execute 'truncate table public.processes';
+    end;
+    $inner$;
+  $$,
+  '42501',
+  null,
+  'authenticated role cannot TRUNCATE public.processes after privilege revoke'
 );
 
 select * from finish();

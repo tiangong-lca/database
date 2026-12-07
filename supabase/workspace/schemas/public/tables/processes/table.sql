@@ -29,9 +29,9 @@ ALTER TABLE ONLY "public"."processes"
 
 ALTER TABLE "public"."processes" ENABLE ROW LEVEL SECURITY;
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."processes" TO "anon";
+GRANT SELECT ON TABLE "public"."processes" TO "anon";
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."processes" TO "authenticated";
+GRANT SELECT ON TABLE "public"."processes" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."processes" TO "service_role";
 

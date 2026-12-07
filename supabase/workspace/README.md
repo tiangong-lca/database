@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 mirrored api.cmd_dataset_save_draft_batch and api.svc_pgmq_queue_backlog_summary into remote_schema.sql, schemas/api/functions/, and database.types.ts."
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 mirrored migration 20261207100000_tier1_security_and_pagination_hardening.sql (processes SELECT policy, 9 public core table GRANTs, and 9 hardened api functions) into remote_schema.sql and schemas/; database.types.ts signatures are unchanged."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

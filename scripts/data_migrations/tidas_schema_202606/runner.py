@@ -1276,7 +1276,9 @@ def cmd_apply(args) -> int:
     counts: dict[str, int] = {}
     try:
         with connect(db_url) as conn:
-            conn.autocommit = False
+            # Keep reads and session setup outside an implicit outer transaction so each batch
+            # transaction() commits or rolls back as an independent top-level transaction.
+            conn.autocommit = True
             with conn.cursor() as cur:
                 cur.execute("set statement_timeout = '5min'")
             for table in parse_tables(args.tables):
@@ -1335,6 +1337,7 @@ def cmd_apply(args) -> int:
                         planned.append((row, result))
 
                     for batch in _chunks(planned, args.batch_size):
+                        batch_events: list[dict[str, Any]] = []
                         try:
                             with conn.transaction():
                                 with conn.cursor() as cur:
@@ -1370,8 +1373,7 @@ def cmd_apply(args) -> int:
                                                 )
                                             event["newVersion"] = None
                                             event["status"] = "rolled_back" if args.dry_run else "deleted"
-                                            counts[event["status"]] = counts.get(event["status"], 0) + 1
-                                            write_event(handle, event)
+                                            batch_events.append(event)
                                             continue
 
                                         payload = json.dumps(result.document, ensure_ascii=False, separators=(",", ":"))
@@ -1417,14 +1419,14 @@ def cmd_apply(args) -> int:
                                             )
                                         event["newVersion"] = updated[0]["new_version"]
                                         event["status"] = "rolled_back" if args.dry_run else "written"
-                                        counts[event["status"]] = counts.get(event["status"], 0) + 1
-                                        write_event(handle, event)
+                                        batch_events.append(event)
                                 if args.dry_run:
                                     raise _DryRunRollback()
                         except _DryRunRollback:
-                            conn.rollback()
+                            for event in batch_events:
+                                counts[event["status"]] = counts.get(event["status"], 0) + 1
+                                write_event(handle, event)
                         except Exception as exc:
-                            conn.rollback()
                             for row, result in batch:
                                 event = build_row_event(
                                     run_id=args.run_id,
@@ -1442,6 +1444,10 @@ def cmd_apply(args) -> int:
                             if not args.continue_on_error:
                                 print(json.dumps({"phase": "apply", "counts": counts}, sort_keys=True), file=sys.stderr)
                                 return 1
+                        else:
+                            for event in batch_events:
+                                counts[event["status"]] = counts.get(event["status"], 0) + 1
+                                write_event(handle, event)
                     if args.progress_every_pages and pages % args.progress_every_pages == 0:
                         print(
                             json.dumps(

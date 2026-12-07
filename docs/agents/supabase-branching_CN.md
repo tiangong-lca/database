@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 已将批量草稿保存 / pgmq 积压查询 pgTAP 测试与 dataset schema 参考漂移检查接入 Dev 契约工作流，未变更分支绑定与部署策略。"
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 已将安全与分页加固 pgTAP 回归测试及 TIDAS 迁移脚本单元测试接入 Dev 契约工作流，未变更分支绑定与部署策略。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

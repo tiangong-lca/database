@@ -20,7 +20,7 @@ begin
 end;
 $$;
 
-select plan(13);
+select plan(17);
 
 select set_config('request.jwt.claim.role', 'authenticated', true);
 
@@ -111,12 +111,25 @@ values (
 );
 
 insert into private.roles (user_id, team_id, role, modified_at)
-values (
-  '91000000-0000-0000-0000-000000000003',
-  '92000000-0000-0000-0000-000000000001',
-  'is_invited',
-  now() - interval '1 day'
-);
+values
+  (
+    '91000000-0000-0000-0000-000000000001',
+    '92000000-0000-0000-0000-000000000001',
+    'member',
+    now() - interval '2 days'
+  ),
+  (
+    '91000000-0000-0000-0000-000000000002',
+    '92000000-0000-0000-0000-000000000001',
+    'owner',
+    now() - interval '2 days'
+  ),
+  (
+    '91000000-0000-0000-0000-000000000003',
+    '92000000-0000-0000-0000-000000000001',
+    'is_invited',
+    now() - interval '1 day'
+  );
 
 alter table public.sources disable trigger "sources_json_sync_trigger";
 alter table public.processes disable trigger "processes_json_sync_trigger";
@@ -427,7 +440,7 @@ select is(
       'source data set',
       '94000000-0000-0000-0000-000000000011',
       '01.00.000',
-      ' https://example.com/issues/1 ',
+      ' https://lca.tiangong.earth/issues/1 ',
       array['ruleVerificationFailed', 'sdkInvalid', 'ruleVerificationFailed', ' '],
       array['processInformation', 'modellingAndValidation', 'processInformation', ' '],
       3,
@@ -444,7 +457,7 @@ select ok(
       json -> 'issueCodes' = '["ruleVerificationFailed","sdkInvalid"]'::jsonb and
       json -> 'tabNames' = '["processInformation","modellingAndValidation"]'::jsonb and
       json ->> 'senderName' = 'Sender User' and
-      json ->> 'link' = 'https://example.com/issues/1'
+      json ->> 'link' = 'https://lca.tiangong.earth/issues/1'
     from private.notifications
     where recipient_user_id = '91000000-0000-0000-0000-000000000002'
       and sender_user_id = '91000000-0000-0000-0000-000000000001'
@@ -544,6 +557,60 @@ select is(
   'notification command blocks self-target notifications'
 );
 
+select is(
+  (
+    api.cmd_notification_send_validation_issue(
+      '91000000-0000-0000-0000-000000000002',
+      'source data set',
+      '94000000-0000-0000-0000-000000000011',
+      '01.00.000',
+      'javascript:alert(1)',
+      array['ruleVerificationFailed'],
+      array['processInformation'],
+      1,
+      '{}'::jsonb
+    ) ->> 'code'
+  ),
+  'INVALID_LINK',
+  'notification command rejects javascript: links'
+);
+
+select is(
+  (
+    api.cmd_notification_send_validation_issue(
+      '91000000-0000-0000-0000-000000000002',
+      'source data set',
+      '94000000-0000-0000-0000-000000000011',
+      '01.00.000',
+      'https://evil.example.com/phish',
+      array['ruleVerificationFailed'],
+      array['processInformation'],
+      1,
+      '{}'::jsonb
+    ) ->> 'code'
+  ),
+  'INVALID_LINK',
+  'notification command rejects untrusted external https links'
+);
+
+select is(
+  (
+    api.cmd_notification_send_validation_issue(
+      '91000000-0000-0000-0000-000000000002',
+      'source data set',
+      '94000000-0000-0000-0000-000000000011',
+      '01.00.000',
+      '/mydata/sources?id=94000000-0000-0000-0000-000000000011&version=01.00.000',
+      array['ruleVerificationFailed'],
+      array['processInformation'],
+      1,
+      '{}'::jsonb
+    ) ->> 'ok'
+  ),
+  'true',
+  'notification command accepts safe relative paths for visible team drafts'
+);
+
 reset role;
 
 set local role authenticated;
@@ -561,10 +628,28 @@ select is(
       array['processInformation'],
       1,
       '{}'::jsonb
-    ) ->> 'ok'
+    ) ->> 'code'
   ),
-  'true',
-  'notification command no longer requires the actor to own a source dataset'
+  'DATASET_NOT_FOUND',
+  'notification command returns uniform 404 when caller lacks visibility on a private draft'
+);
+
+select is(
+  (
+    api.cmd_notification_send_validation_issue(
+      '91000000-0000-0000-0000-000000000001',
+      'source data set',
+      '94000000-0000-0000-0000-000000000011',
+      '01.00.000',
+      null,
+      array['ruleVerificationFailed'],
+      array['processInformation'],
+      1,
+      '{}'::jsonb
+    ) ->> 'code'
+  ),
+  'DATASET_NOT_FOUND',
+  'notification command does not leak target ownership via 403 when caller lacks visibility'
 );
 
 reset role;

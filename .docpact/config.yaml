@@ -1,8 +1,8 @@
 version: 1
 layout: repo
-lastReviewedAt: "2026-12-06"
-lastReviewedCommit: "5c5926cb2242eafe120cdd1e8db8b74a9bc524c9"
-lastReviewedNote: "Database #1036 added atomic guarded batch draft save RPC (api.cmd_dataset_save_draft_batch), service-only pgmq backlog summary RPC (api.svc_pgmq_queue_backlog_summary), and authoritative public dataset table schema reference with drift check."
+lastReviewedAt: "2026-12-07"
+lastReviewedCommit: "c8c5d182d1b4aa8932817b27fb066d7df44cba0b"
+lastReviewedNote: "Database #1040 hardened processes SELECT RLS (state_code = 20 gate), revoked non-SELECT privileges across all 9 public core tables, added dataset visibility and p_link validation to cmd_notification_send_validation_issue, bound policy_review_can_read to auth.uid(), bounded all 7 get_latest_*_versions RPCs with key-first pagination, and fixed TIDAS runner per-batch top-level transactions."
 
 # Keep deterministic governance facts here.
 # AGENTS.md remains the repo contract entrypoint.

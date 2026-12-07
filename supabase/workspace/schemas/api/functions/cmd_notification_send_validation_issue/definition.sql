@@ -1,13 +1,18 @@
 CREATE OR REPLACE FUNCTION "api"."cmd_notification_send_validation_issue"("p_recipient_user_id" "uuid", "p_dataset_type" "text", "p_dataset_id" "uuid", "p_dataset_version" "text", "p_link" "text" DEFAULT NULL::"text", "p_issue_codes" "text"[] DEFAULT ARRAY[]::"text"[], "p_tab_names" "text"[] DEFAULT ARRAY[]::"text"[], "p_issue_count" integer DEFAULT 0, "p_audit" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
-    AS $$
+    AS $_$
 declare
   v_actor uuid := auth.uid();
   v_dataset_type text := nullif(btrim(coalesce(p_dataset_type, '')), '');
   v_dataset_version text := nullif(btrim(coalesce(p_dataset_version, '')), '');
+  v_link text := nullif(btrim(coalesce(p_link, '')), '');
   v_target_table text;
   v_target_row jsonb;
+  v_target_state_code integer;
+  v_target_owner_id uuid;
+  v_target_team_id uuid;
+  v_can_view boolean := false;
   v_issue_codes text[];
   v_tab_names text[];
   v_sender_name text;
@@ -67,6 +72,21 @@ begin
     );
   end if;
 
+  if v_link is not null and not (
+    char_length(v_link) <= 2048
+    and (
+      v_link ~ '^/([^/\\[:space:][:cntrl:]][^\\[:space:][:cntrl:]]*)?$'
+      or v_link ~* '^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*tiangong\.earth([/?#][^\\[:space:][:cntrl:]]*)?$'
+    )
+  ) then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'INVALID_LINK',
+      'status', 400,
+      'message', 'link must be a safe relative path or trusted https URL'
+    );
+  end if;
+
   if not exists (
     select 1
     from private.users
@@ -105,7 +125,72 @@ begin
     );
   end if;
 
-  if ((v_target_row ->> 'user_id')::uuid is distinct from p_recipient_user_id) then
+  v_target_state_code := (v_target_row ->> 'state_code')::integer;
+  v_target_owner_id := nullif(v_target_row ->> 'user_id', '')::uuid;
+  v_target_team_id := nullif(v_target_row ->> 'team_id', '')::uuid;
+
+  if v_target_table <> 'processes' or v_target_state_code is distinct from 120 then
+    v_can_view := (
+      v_target_state_code >= 100
+      or v_target_state_code = -1
+      or v_target_owner_id = v_actor
+      or (
+        v_target_team_id is not null
+        and exists (
+          select 1
+          from private.roles as r
+          where r.team_id = v_target_team_id
+            and r.role in ('admin', 'member', 'owner')
+            and r.user_id = v_actor
+        )
+      )
+      or (
+        v_target_state_code = 20
+        and (
+          api.cmd_review_is_review_admin(v_actor)
+          or exists (
+            select 1
+            from private.reviews as r
+            where r.state_code > 0
+              and (
+                (r.data_id = p_dataset_id and r.data_version::text = v_dataset_version)
+                or (
+                  (r.json -> 'data' ->> 'id') = p_dataset_id::text
+                  and (r.json -> 'data' ->> 'version') = v_dataset_version
+                )
+              )
+              and r.reviewer_id @> jsonb_build_array(v_actor::text)
+          )
+          or exists (
+            select 1
+            from private.reviews as r
+            where r.id in (
+              select (review_item.value ->> 'id')::uuid
+              from jsonb_array_elements(
+                case
+                  when jsonb_typeof(v_target_row -> 'reviews') = 'array' then v_target_row -> 'reviews'
+                  else '[]'::jsonb
+                end
+              ) as review_item(value)
+              where (review_item.value ->> 'id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            )
+              and r.reviewer_id @> jsonb_build_array(v_actor::text)
+          )
+        )
+      )
+    );
+  end if;
+
+  if not coalesce(v_can_view, false) then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'DATASET_NOT_FOUND',
+      'status', 404,
+      'message', 'The target dataset does not exist'
+    );
+  end if;
+
+  if (v_target_owner_id is distinct from p_recipient_user_id) then
     return jsonb_build_object(
       'ok', false,
       'code', 'RECIPIENT_NOT_TARGET_OWNER',
@@ -149,7 +234,7 @@ begin
     jsonb_build_object(
       'issueCodes', to_jsonb(v_issue_codes),
       'issueCount', greatest(coalesce(p_issue_count, 0), 0),
-      'link', nullif(btrim(coalesce(p_link, '')), ''),
+      'link', v_link,
       'senderName', v_sender_name,
       'tabNames', to_jsonb(v_tab_names)
     ),
@@ -194,7 +279,7 @@ begin
     'data', v_notification_row
   );
 end;
-$$;
+$_$;
 
 ALTER FUNCTION "api"."cmd_notification_send_validation_issue"("p_recipient_user_id" "uuid", "p_dataset_type" "text", "p_dataset_id" "uuid", "p_dataset_version" "text", "p_link" "text", "p_issue_codes" "text"[], "p_tab_names" "text"[], "p_issue_count" integer, "p_audit" "jsonb") OWNER TO "postgres";
 
