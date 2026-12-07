@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 已将迁移 20261207100000_tier1_security_and_pagination_hardening.sql（processes SELECT 策略、9 张 public 核心表 GRANT 与 9 个 api 函数加固）同步至 remote_schema.sql 与 schemas/；database.types.ts 函数签名无变化。"
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 已将迁移 20261207150000_guard_cron_and_embeddings_fallback.sql（util.process_dataset_extraction_jobs 空队列守卫与 util.process_embeddings 的 edgeFunction 兜底）同步至 remote_schema.sql 与 schemas/util/functions/；database.types.ts 无变化。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

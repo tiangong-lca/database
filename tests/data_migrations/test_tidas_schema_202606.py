@@ -395,7 +395,7 @@ class TidasSchema202606MigrationTests(unittest.TestCase):
         self.assertEqual(result.status, "planned")
         self.assertFalse(any(issue["rule"] == "A2_reference_version" for issue in result.issues))
 
-    def test_invalid_reference_version_stays_manual_when_target_has_multiple_versions(self):
+    def test_invalid_reference_version_uses_highest_canonical_version_when_target_has_multiple_versions(self):
         doc = {
             "lifeCycleModelDataSet": {
                 "administrativeInformation": {
@@ -436,6 +436,48 @@ class TidasSchema202606MigrationTests(unittest.TestCase):
         self.assertEqual(ref["@version"], "01.02.003")
         self.assertEqual(result.status, "planned")
         self.assertFalse(any(issue["rule"] == "A2_reference_version" for issue in result.issues))
+
+    def test_invalid_reference_version_stays_manual_when_target_has_no_canonical_version(self):
+        doc = {
+            "lifeCycleModelDataSet": {
+                "administrativeInformation": {
+                    "publicationAndOwnership": {"common:dataSetVersion": "01.00.000"}
+                },
+                "lifeCycleModelInformation": {
+                    "technology": {
+                        "processes": {
+                            "processInstance": {
+                                "referenceToProcess": {
+                                    "@type": "process data set",
+                                    "@refObjectId": "00000000-0000-0000-0000-000000000030",
+                                    "@version": "",
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        result = migrate.migrate_document(
+            "lifecyclemodels",
+            copy.deepcopy(doc),
+            type_aliases={},
+            lcia_review_map=migrate.LciaReviewMap(scope={}, method={}),
+            unresolved_lifecycle_version=None,
+            version_index={
+                "processes": {
+                    "00000000-0000-0000-0000-000000000030": {"invalid-version"}
+                }
+            },
+        )
+
+        ref = result.document["lifeCycleModelDataSet"]["lifeCycleModelInformation"][
+            "technology"
+        ]["processes"]["processInstance"]["referenceToProcess"]
+        self.assertEqual(ref["@version"], "")
+        self.assertEqual(result.status, "manual_required")
+        self.assertTrue(any(issue["rule"] == "A2_reference_version" for issue in result.issues))
 
     def test_reference_type_is_repaired_from_dataset_reference_field_name(self):
         doc = {
@@ -1013,6 +1055,58 @@ class TidasSchema202606ApplyTransactionTests(unittest.TestCase):
         self.assertEqual(
             [(e["id"], e["status"]) for e in events],
             [(r1, "rolled_back"), (r2, "rolled_back")],
+        )
+
+    def test_manual_required_and_clean_rows_do_not_open_write_transactions(self):
+        r_clean = "00000000-0000-4000-8000-000000000041"
+        r_manual = "00000000-0000-4000-8000-000000000042"
+        r_planned = "00000000-0000-4000-8000-000000000043"
+        fake = _FakePsycopgConnection(
+            table_rows={
+                "flows": [
+                    {
+                        "id": r_clean,
+                        "version": "01.00.000",
+                        "row_xmin": "301",
+                        "json": {
+                            "flowDataSet": {
+                                "administrativeInformation": {
+                                    "publicationAndOwnership": {
+                                        "common:dataSetVersion": "01.00.000"
+                                    }
+                                }
+                            }
+                        },
+                    },
+                    {
+                        "id": r_manual,
+                        "version": "2025-06",
+                        "row_xmin": "302",
+                        "json": {
+                            "flowDataSet": {
+                                "administrativeInformation": {
+                                    "publicationAndOwnership": {
+                                        "common:dataSetVersion": "2025-06"
+                                    }
+                                }
+                            }
+                        },
+                    },
+                    self._make_planned_flow_row(r_planned),
+                ]
+            },
+        )
+
+        rc, events, counts = self._run_apply(fake, batch_size=2)
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(fake.savepoint_tx_count, 0)
+        self.assertEqual(fake.top_level_tx_count, 1)
+        self.assertEqual(fake.committed_ops, [("update", "flows", r_planned)])
+        self.assertEqual(counts, {"clean": 1, "manual_required": 1, "written": 1})
+        self.assertEqual(
+            [(e["id"], e["status"]) for e in events],
+            [(r_manual, "manual_required"), (r_planned, "written")],
         )
 
 

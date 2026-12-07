@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 fixed per-batch top-level transaction commit and post-commit audit logging in scripts/data_migrations/tidas_schema_202606/runner.py with unit tests in tests/data_migrations/test_tidas_schema_202606.py; script entrypoints and CLI usage remain unchanged."
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 redacted DB URL credentials in scripts/_db_workflow.py (tested in tests/test_db_workflow.py), deduplicated Study test-support wrappers onto scripts/_study_test_support.py, and removed the dead retired-v1 script benchmark_portal_navigation_writes.py; public CLI entrypoints remain unchanged."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -981,9 +981,17 @@ Not currently supported:
 
 ### `_db_workflow.py`
 
-Internal shared module used by the scripts above.
+Internal shared module used by the scripts above. Command failures redact
+passwords from `--db-url` / `--database-url` arguments and PostgreSQL URIs
+before raising `RuntimeError` (unit-tested in `tests/test_db_workflow.py`).
 
 It is not intended to be the primary entry point for routine command-line use.
+
+### `_study_test_support.py`
+
+Internal shared module backing `study_review_test_support.py`,
+`study_advanced_test_support.py`, and `study_method_test_support.py` without
+changing any owned-project wrapper entrypoint or exported symbol.
 
 ### `test_scope_closure_staged_write_set_v2_fixture.sh`
 

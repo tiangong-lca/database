@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 added pgTAP regression suite 20261207100000_tier1_security_and_pagination_hardening.sql, updated 20260405_core_raw_write_revoke.sql / 20260405_notification_query_command_rpcs.sql / 20260806_api_contract_closure.sql, and wired TIDAS runner transaction unit tests into CI."
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 added pgTAP regression suite 20261207150000_guard_cron_and_embeddings_fallback.sql, updated 20260806_api_contract_closure.sql for head 20261207150000, added tests/test_db_workflow.py, fixed TIDAS reference-version test naming/coverage, and wired auth email template checks plus 6 verified current-schema pgTAP suites (excluding pre-cutover 20260405_* suites blocked by review_v2_kind_guard) into supabase-dev.yml."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -48,6 +48,31 @@ related:
 2. run the minimum proof for that change type
 3. add stronger proof only when the risk actually increases
 4. record exact commands, SQL files, and environments in the PR
+
+## Phase-2 Cron Guard, DB URL Redaction, and CI Coverage (#1044)
+
+Run `python3 -B -m unittest tests/test_db_workflow.py`,
+`python3 -B -m unittest tests/data_migrations/test_tidas_schema_202606.py`,
+`python3 scripts/check_auth_email_templates.py`,
+`python3 -B scripts/test_check_auth_email_templates.py`, and
+`python3 scripts/test_supabase_dev_workflow_contract.py` offline. On a blank
+PG17 replay, run
+`supabase/tests/20261207150000_guard_cron_and_embeddings_fallback.sql`
+alongside `20260525_embedding_backpressure_and_deferred_queue.sql`,
+`20260728_embedding_queue_selector_plan_governance.sql`,
+`20260805_full_schema_cutover.sql`, `20260806_api_contract_closure.sql`, and
+the six newly wired current-schema pgTAP suites in `.github/workflows/supabase-dev.yml`
+(`20260528_embedding_cron_governance.sql`,
+`20260528_function_search_path_governance.sql`,
+`20260819_retire_review_submit_coordinator.sql`,
+`20261021_review_one_current_approval.sql`,
+`20261101_final_result_release_readback.sql`, and
+`20261127_review_submit_scope_and_perf.sql`), and verify zero drift on
+`supabase/workspace/`. Do not wire legacy pre-cutover `20260405_*` review
+fixtures into CI: `20260405_core_raw_write_revoke.sql` inserts `private.reviews`
+with null `review_kind`, which `private.review_v2_kind_guard()` rejects with
+`LEGACY_REVIEW_INSERT_DISABLED` (current public core-table privilege revokes are
+covered in CI by `20261207100000_tier1_security_and_pagination_hardening.sql`).
 
 ## Tier-1 Security and Pagination Hardening (#1040)
 

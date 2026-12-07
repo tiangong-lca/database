@@ -183,7 +183,7 @@ begin
   end if;
 
   foreach batch in array job_batches loop
-    edge_fn := batch->0->>'edgeFunction';
+    edge_fn := coalesce(batch->0->>'edgeFunction', 'embedding');
 
     perform util.invoke_edge_function(
       name => edge_fn,

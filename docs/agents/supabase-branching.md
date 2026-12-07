@@ -23,8 +23,8 @@ checkPaths:
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 wired the #1040 security/pagination pgTAP suite and TIDAS runner unit tests into the Dev contract workflow without changing branch bindings or deployment policy."
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 wired auth email template contract checks, tests/test_db_workflow.py, the #1044 cron/embeddings pgTAP suite, and verified omitted current-schema pgTAP suites into the Dev contract workflow without changing branch bindings or deployment policy."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

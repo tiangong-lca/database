@@ -23,8 +23,8 @@ checkPaths:
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 已将安全与分页加固 pgTAP 回归测试及 TIDAS 迁移脚本单元测试接入 Dev 契约工作流，未变更分支绑定与部署策略。"
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 已将认证邮件模板校验、tests/test_db_workflow.py、#1044 定时队列与嵌入兜底 pgTAP 测试以及经核验兼容当前 schema 的漏跑 pgTAP 套件接入 Dev 契约工作流，未变更分支绑定与部署策略。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
