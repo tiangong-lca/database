@@ -687,6 +687,15 @@ select throws_ok(
 )
 from rpcs;
 
+-- Boundary valid queries (page_size=1000 and non-positive normalization) execute under authenticated
+-- (public.contacts SELECT policy evaluates private.roles and is not anon-readable); all 28 bounds-rejection
+-- checks above run as anon before table access.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claim.sub', '10400000-0000-4000-8000-000000000005', true);
+select set_config('request.jwt.claims', '{"role":"authenticated","sub":"10400000-0000-4000-8000-000000000005"}', true);
+
 with rpcs(fn) as (
   values
     ('get_latest_contact_versions'),
@@ -720,11 +729,6 @@ select lives_ok(
 from rpcs;
 
 -- Key-first pagination correctness for processes (unfiltered & filtered) and lifecyclemodels
-reset role;
-set local role authenticated;
-select set_config('request.jwt.claim.role', 'authenticated', true);
-select set_config('request.jwt.claim.sub', '10400000-0000-4000-8000-000000000005', true);
-select set_config('request.jwt.claims', '{"role":"authenticated","sub":"10400000-0000-4000-8000-000000000005"}', true);
 
 select is(
   (
