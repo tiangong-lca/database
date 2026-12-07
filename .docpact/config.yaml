@@ -1,8 +1,8 @@
 version: 1
 layout: repo
 lastReviewedAt: "2026-12-07"
-lastReviewedCommit: "c8c5d182d1b4aa8932817b27fb066d7df44cba0b"
-lastReviewedNote: "Database #1040 hardened processes SELECT RLS (state_code = 20 gate), revoked non-SELECT privileges across all 9 public core tables, added dataset visibility and p_link validation to cmd_notification_send_validation_issue, bound policy_review_can_read to auth.uid(), bounded all 7 get_latest_*_versions RPCs with key-first pagination, and fixed TIDAS runner per-batch top-level transactions."
+lastReviewedCommit: "4cb4ee18d952ad58958330deafa797a42c935bd5"
+lastReviewedNote: "Database #1044 added migration 20261207150000_guard_cron_and_embeddings_fallback.sql (empty-queue guard in util.process_dataset_extraction_jobs and edgeFunction coalesce fallback in util.process_embeddings) with pgTAP coverage, redacted DB URL passwords in scripts/_db_workflow.py with unit tests, fixed TIDAS migration test naming/coverage, removed dead scripts/benchmark_portal_navigation_writes.py, deduplicated Study test-support wrappers, and wired missing offline checks and verified pgTAP suites into supabase-dev.yml."
 
 # Keep deterministic governance facts here.
 # AGENTS.md remains the repo contract entrypoint.

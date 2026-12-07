@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 修复了 scripts/data_migrations/tidas_schema_202606/runner.py 的逐批顶层事务提交与提交后审计记账逻辑，并在 tests/data_migrations/test_tidas_schema_202606.py 补充单元测试；脚本入口与命令行用法保持不变。"
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 在 scripts/_db_workflow.py 中增加了数据库 URL 密码脱敏（由 tests/test_db_workflow.py 覆盖），将 Study 测试辅助模块公共逻辑抽离至 scripts/_study_test_support.py，并移除了指向已退役 v1 投影的无效脚本 benchmark_portal_navigation_writes.py；公开命令行入口保持不变。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -782,9 +782,17 @@ python scripts/new_migration.py --name "update policy roles update" --source-pat
 
 ### `_db_workflow.py`
 
-这是上面几个脚本共用的内部模块。
+这是上面几个脚本共用的内部模块。命令执行失败抛出 `RuntimeError` 前会对
+`--db-url` / `--database-url` 参数及 PostgreSQL URI 中的密码进行脱敏（由
+`tests/test_db_workflow.py` 覆盖）。
 
 通常不作为日常命令行入口直接使用。
+
+### `_study_test_support.py`
+
+供 `study_review_test_support.py`、`study_advanced_test_support.py` 与
+`study_method_test_support.py` 复用的内部公共辅助模块，保持各独立项目封装
+入口及导出符号不变。
 
 ### `test_scope_closure_staged_write_set_v2_fixture.sh`
 

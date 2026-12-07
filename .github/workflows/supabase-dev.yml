@@ -139,6 +139,9 @@ jobs:
           python scripts/check_review_metadata_contract.py
           python3 scripts/check_dataset_schema_reference.py
           python3 -B -m unittest scripts/test_check_dataset_schema_reference.py
+          python3 scripts/check_auth_email_templates.py
+          python3 -B scripts/test_check_auth_email_templates.py
+          python3 -B -m unittest tests/test_db_workflow.py
           python3 -B -m unittest tests/data_migrations/test_tidas_schema_202606.py
           python scripts/test_resolve_migration_head.py
           python scripts/test_study_reporting_quiescence.py
@@ -246,8 +249,15 @@ jobs:
           supabase test db supabase/tests/20261001_filtered_latest_flow_payloads.sql
           supabase test db supabase/tests/20261002_sources_rls_performance.sql
           supabase test db supabase/tests/20260921_guarded_dataset_save_draft.sql
+          supabase test db supabase/tests/20260405_core_raw_write_revoke.sql
+          supabase test db supabase/tests/20260528_embedding_cron_governance.sql
+          supabase test db supabase/tests/20260528_function_search_path_governance.sql
+          supabase test db supabase/tests/20260819_retire_review_submit_coordinator.sql
+          supabase test db supabase/tests/20261021_review_one_current_approval.sql
+          supabase test db supabase/tests/20261127_review_submit_scope_and_perf.sql
           supabase test db supabase/tests/20261206103000_dataset_save_draft_batch_and_pgmq_monitor.sql
           supabase test db supabase/tests/20261207100000_tier1_security_and_pagination_hardening.sql
+          supabase test db supabase/tests/20261207150000_guard_cron_and_embeddings_fallback.sql
           supabase test db supabase/tests/20260526_dataset_extraction_jobs.sql
           supabase test db supabase/tests/20260528_webhook_hook_governance.sql
           supabase test db supabase/tests/20260713_json_ordered_derivative_webhooks.sql
@@ -501,6 +511,7 @@ jobs:
           supabase test db supabase/tests/20261101_final_result_query_runtime.sql
           supabase test db supabase/tests/20261101_final_result_release_readiness.sql
           supabase test db supabase/tests/20261101_final_result_release_activation.sql
+          supabase test db supabase/tests/20261101_final_result_release_readback.sql
           supabase test db supabase/tests/20261101_final_result_publication_packages.sql
           supabase test db supabase/tests/20261106_final_result_process_dependency_catalog.sql
           supabase test db supabase/tests/20261106_final_result_process_dependencies.sql

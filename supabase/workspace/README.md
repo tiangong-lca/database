@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 mirrored migration 20261207100000_tier1_security_and_pagination_hardening.sql (processes SELECT policy, 9 public core table GRANTs, and 9 hardened api functions) into remote_schema.sql and schemas/; database.types.ts signatures are unchanged."
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 mirrored migration 20261207150000_guard_cron_and_embeddings_fallback.sql (util.process_dataset_extraction_jobs empty-queue guard and util.process_embeddings edgeFunction coalesce fallback) into remote_schema.sql and schemas/util/functions/; database.types.ts is unchanged."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

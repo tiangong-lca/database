@@ -39,8 +39,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 hardened public.processes SELECT RLS, closed all non-SELECT table privileges on the 9 public core tables, enforced visibility and link checks in cmd_notification_send_validation_issue, bound policy_review_can_read to auth.uid(), bounded/optimized the 7 get_latest_*_versions RPCs, and fixed TIDAS runner batch transactions; repo ownership, branch policy, and schema boundaries remain unchanged."
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 added empty-queue cron gating for util.process_dataset_extraction_jobs and coalesce fallback for util.process_embeddings, redacted DB URL credentials in scripts/_db_workflow.py, cleaned up dead/duplicated helper scripts, and wired missing offline checks and verified pgTAP suites into supabase-dev.yml; repo ownership, branch policy, and schema boundaries remain unchanged."
 related:
   - .docpact/config.yaml
   - docs/agents/repo-validation.md

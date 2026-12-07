@@ -31,8 +31,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 hardened processes SELECT RLS, revoked all non-SELECT privileges across all 9 public core tables, added visibility/link guards to cmd_notification_send_validation_issue, bound policy_review_can_read to auth.uid(), and bounded/key-paginated get_latest_*_versions; schema boundaries and object ownership remain unchanged."
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044 guarded util.process_dataset_extraction_jobs against empty-queue Edge invocations, added edgeFunction coalesce fallback in util.process_embeddings, redacted DB URL credentials in scripts/_db_workflow.py, and cleaned up dead/duplicated helper scripts; schema boundaries and object ownership remain unchanged."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

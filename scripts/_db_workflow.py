@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SUPABASE_ROOT = REPO_ROOT / "supabase"
@@ -22,6 +23,11 @@ REMOTE_WORKSPACE_ROOT = SUPABASE_ROOT / "workspace"
 WORKSPACE_SCHEMAS_ROOT = REMOTE_WORKSPACE_ROOT / "schemas"
 WORKSPACE_CHANGES_ROOT = REMOTE_WORKSPACE_ROOT / "changes"
 REMOTE_SCHEMA_FILE = REMOTE_WORKSPACE_ROOT / "remote_schema.sql"
+POSTGRES_URI_TOKEN_RE = re.compile(r"(?i)postgres(?:ql)?://\S+")
+CONNINFO_PASSWORD_RE = re.compile(r"(?i)(\bpassword\s*=\s*)(?:'(?:\\.|[^'])*'|\S+)")
+QUERY_PASSWORD_RE = re.compile(r"(?i)(^|&)(password)=([^&]*)")
+URI_PASSWORD_RE = re.compile(r"^(postgres(?:ql)?://[^:/\s@]*:)([^/\s]*)(@.*)$", re.IGNORECASE)
+DB_URL_FLAGS = ("--db-url", "--database-url")
 
 
 def repo_root() -> Path:
@@ -76,10 +82,51 @@ def resolve_db_url(environment: str, explicit_db_url: str | None) -> str:
     return read_env_value(env_file, "SUPABASE_DB_URL")
 
 
+def redact_db_url(value: str) -> str:
+    """Redact credentials in postgres(ql):// URIs and libpq key=value conninfo strings."""
+    if value.lower().startswith(("postgres://", "postgresql://")):
+        redacted = URI_PASSWORD_RE.sub(r"\1***\3", value)
+        parsed = urlsplit(redacted)
+        query = QUERY_PASSWORD_RE.sub(r"\1\2=***", parsed.query)
+        return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, parsed.fragment))
+
+    return CONNINFO_PASSWORD_RE.sub(r"\1***", value)
+
+
+def redact_command_args(command: list[str]) -> list[str]:
+    """Return a copy of command arguments with database URL passwords redacted."""
+    redacted: list[str] = []
+    redact_next = False
+    for arg in command:
+        if redact_next:
+            redacted.append(redact_db_url(arg))
+            redact_next = False
+            continue
+
+        if arg in DB_URL_FLAGS:
+            redacted.append(arg)
+            redact_next = True
+            continue
+
+        matched_flag = next((flag for flag in DB_URL_FLAGS if arg.startswith(f"{flag}=")), None)
+        if matched_flag is not None:
+            flag_value = arg[len(matched_flag) + 1 :]
+            redacted.append(f"{matched_flag}={redact_db_url(flag_value)}")
+            continue
+
+        if POSTGRES_URI_TOKEN_RE.search(arg):
+            redacted.append(POSTGRES_URI_TOKEN_RE.sub(lambda match: redact_db_url(match.group(0)), arg))
+            continue
+
+        redacted.append(arg)
+    return redacted
+
+
 def run_command(command: list[str]) -> None:
     completed = subprocess.run(command, cwd=repo_root())
     if completed.returncode != 0:
-        raise RuntimeError(f"Command failed with exit code {completed.returncode}: {' '.join(command)}")
+        safe_command = " ".join(redact_command_args(command))
+        raise RuntimeError(f"Command failed with exit code {completed.returncode}: {safe_command}")
 
 
 def resolve_supabase_cli_command() -> list[str]:
