@@ -25,9 +25,9 @@ ALTER TABLE ONLY "public"."sources"
 
 ALTER TABLE "public"."sources" ENABLE ROW LEVEL SECURITY;
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."sources" TO "anon";
+GRANT SELECT ON TABLE "public"."sources" TO "anon";
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."sources" TO "authenticated";
+GRANT SELECT ON TABLE "public"."sources" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."sources" TO "service_role";
 

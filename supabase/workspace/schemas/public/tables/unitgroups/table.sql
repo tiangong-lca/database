@@ -25,9 +25,9 @@ ALTER TABLE ONLY "public"."unitgroups"
 
 ALTER TABLE "public"."unitgroups" ENABLE ROW LEVEL SECURITY;
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."unitgroups" TO "anon";
+GRANT SELECT ON TABLE "public"."unitgroups" TO "anon";
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."unitgroups" TO "authenticated";
+GRANT SELECT ON TABLE "public"."unitgroups" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."unitgroups" TO "service_role";
 

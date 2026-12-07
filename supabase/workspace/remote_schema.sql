@@ -13422,13 +13422,18 @@ ALTER FUNCTION "api"."cmd_notification_normalize_text_array"("p_values" "text"[]
 CREATE OR REPLACE FUNCTION "api"."cmd_notification_send_validation_issue"("p_recipient_user_id" "uuid", "p_dataset_type" "text", "p_dataset_id" "uuid", "p_dataset_version" "text", "p_link" "text" DEFAULT NULL::"text", "p_issue_codes" "text"[] DEFAULT ARRAY[]::"text"[], "p_tab_names" "text"[] DEFAULT ARRAY[]::"text"[], "p_issue_count" integer DEFAULT 0, "p_audit" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
-    AS $$
+    AS $_$
 declare
   v_actor uuid := auth.uid();
   v_dataset_type text := nullif(btrim(coalesce(p_dataset_type, '')), '');
   v_dataset_version text := nullif(btrim(coalesce(p_dataset_version, '')), '');
+  v_link text := nullif(btrim(coalesce(p_link, '')), '');
   v_target_table text;
   v_target_row jsonb;
+  v_target_state_code integer;
+  v_target_owner_id uuid;
+  v_target_team_id uuid;
+  v_can_view boolean := false;
   v_issue_codes text[];
   v_tab_names text[];
   v_sender_name text;
@@ -13488,6 +13493,21 @@ begin
     );
   end if;
 
+  if v_link is not null and not (
+    char_length(v_link) <= 2048
+    and (
+      v_link ~ '^/([^/\\[:space:][:cntrl:]][^\\[:space:][:cntrl:]]*)?$'
+      or v_link ~* '^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*tiangong\.earth([/?#][^\\[:space:][:cntrl:]]*)?$'
+    )
+  ) then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'INVALID_LINK',
+      'status', 400,
+      'message', 'link must be a safe relative path or trusted https URL'
+    );
+  end if;
+
   if not exists (
     select 1
     from private.users
@@ -13526,7 +13546,72 @@ begin
     );
   end if;
 
-  if ((v_target_row ->> 'user_id')::uuid is distinct from p_recipient_user_id) then
+  v_target_state_code := (v_target_row ->> 'state_code')::integer;
+  v_target_owner_id := nullif(v_target_row ->> 'user_id', '')::uuid;
+  v_target_team_id := nullif(v_target_row ->> 'team_id', '')::uuid;
+
+  if v_target_table <> 'processes' or v_target_state_code is distinct from 120 then
+    v_can_view := (
+      v_target_state_code >= 100
+      or v_target_state_code = -1
+      or v_target_owner_id = v_actor
+      or (
+        v_target_team_id is not null
+        and exists (
+          select 1
+          from private.roles as r
+          where r.team_id = v_target_team_id
+            and r.role in ('admin', 'member', 'owner')
+            and r.user_id = v_actor
+        )
+      )
+      or (
+        v_target_state_code = 20
+        and (
+          api.cmd_review_is_review_admin(v_actor)
+          or exists (
+            select 1
+            from private.reviews as r
+            where r.state_code > 0
+              and (
+                (r.data_id = p_dataset_id and r.data_version::text = v_dataset_version)
+                or (
+                  (r.json -> 'data' ->> 'id') = p_dataset_id::text
+                  and (r.json -> 'data' ->> 'version') = v_dataset_version
+                )
+              )
+              and r.reviewer_id @> jsonb_build_array(v_actor::text)
+          )
+          or exists (
+            select 1
+            from private.reviews as r
+            where r.id in (
+              select (review_item.value ->> 'id')::uuid
+              from jsonb_array_elements(
+                case
+                  when jsonb_typeof(v_target_row -> 'reviews') = 'array' then v_target_row -> 'reviews'
+                  else '[]'::jsonb
+                end
+              ) as review_item(value)
+              where (review_item.value ->> 'id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            )
+              and r.reviewer_id @> jsonb_build_array(v_actor::text)
+          )
+        )
+      )
+    );
+  end if;
+
+  if not coalesce(v_can_view, false) then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'DATASET_NOT_FOUND',
+      'status', 404,
+      'message', 'The target dataset does not exist'
+    );
+  end if;
+
+  if (v_target_owner_id is distinct from p_recipient_user_id) then
     return jsonb_build_object(
       'ok', false,
       'code', 'RECIPIENT_NOT_TARGET_OWNER',
@@ -13570,7 +13655,7 @@ begin
     jsonb_build_object(
       'issueCodes', to_jsonb(v_issue_codes),
       'issueCount', greatest(coalesce(p_issue_count, 0), 0),
-      'link', nullif(btrim(coalesce(p_link, '')), ''),
+      'link', v_link,
       'senderName', v_sender_name,
       'tabNames', to_jsonb(v_tab_names)
     ),
@@ -13615,7 +13700,7 @@ begin
     'data', v_notification_row
   );
 end;
-$$;
+$_$;
 
 
 ALTER FUNCTION "api"."cmd_notification_send_validation_issue"("p_recipient_user_id" "uuid", "p_dataset_type" "text", "p_dataset_id" "uuid", "p_dataset_version" "text", "p_link" "text", "p_issue_codes" "text"[], "p_tab_names" "text"[], "p_issue_count" integer, "p_audit" "jsonb") OWNER TO "postgres";
@@ -19758,7 +19843,7 @@ ALTER FUNCTION "api"."get_current_lca_release_process"("p_process_uuid" "uuid", 
 
 CREATE OR REPLACE FUNCTION "api"."get_latest_contact_versions"("page_size" bigint DEFAULT 10, "page_current" bigint DEFAULT 1, "data_source" "text" DEFAULT 'tg'::"text", "this_user_id" "text" DEFAULT ''::"text", "team_id_filter" "uuid" DEFAULT NULL::"uuid", "state_code_filter" integer DEFAULT NULL::integer, "sort_by" "text" DEFAULT 'modified_at'::"text", "sort_direction" "text" DEFAULT 'desc'::"text") RETURNS TABLE("id" "uuid", "json" "jsonb", "version" character, "modified_at" timestamp with time zone, "team_id" "uuid", "total_count" bigint)
     LANGUAGE "plpgsql"
-    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'extensions', 'pg_temp'
+    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $_$
 DECLARE
   normalized_page_size bigint;
@@ -19769,6 +19854,12 @@ DECLARE
 BEGIN
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  IF normalized_page_size > 1000 THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'page_size exceeds 1000';
+  END IF;
+  IF normalized_page_current - 1 > 2147483647::bigint / normalized_page_size THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'normalized offset exceeds 2147483647';
+  END IF;
   normalized_sort_by := lower(coalesce(sort_by, 'modified_at'));
   normalized_sort_direction := lower(coalesce(sort_direction, 'desc'));
   normalized_this_user_id := CASE
@@ -19884,7 +19975,7 @@ ALTER FUNCTION "api"."get_latest_contact_versions"("page_size" bigint, "page_cur
 
 CREATE OR REPLACE FUNCTION "api"."get_latest_flow_versions"("page_size" bigint DEFAULT 10, "page_current" bigint DEFAULT 1, "data_source" "text" DEFAULT 'tg'::"text", "this_user_id" "text" DEFAULT ''::"text", "team_id_filter" "uuid" DEFAULT NULL::"uuid", "state_code_filter" integer DEFAULT NULL::integer, "filter_condition" "jsonb" DEFAULT '{}'::"jsonb", "sort_by" "text" DEFAULT 'modified_at'::"text", "sort_direction" "text" DEFAULT 'desc'::"text") RETURNS TABLE("id" "uuid", "json" "jsonb", "version" character, "modified_at" timestamp with time zone, "team_id" "uuid", "total_count" bigint)
     LANGUAGE "plpgsql"
-    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'extensions', 'pg_temp'
+    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     SET "statement_timeout" TO '60s'
     AS $_$
 DECLARE
@@ -19901,6 +19992,12 @@ DECLARE
 BEGIN
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  IF normalized_page_size > 1000 THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'page_size exceeds 1000';
+  END IF;
+  IF normalized_page_current - 1 > 2147483647::bigint / normalized_page_size THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'normalized offset exceeds 2147483647';
+  END IF;
   normalized_sort_by := lower(coalesce(sort_by, 'modified_at'));
   normalized_sort_direction := lower(coalesce(sort_direction, 'desc'));
   normalized_this_user_id := CASE
@@ -20232,7 +20329,7 @@ ALTER FUNCTION "api"."get_latest_flow_versions"("page_size" bigint, "page_curren
 
 CREATE OR REPLACE FUNCTION "api"."get_latest_flowproperty_versions"("page_size" bigint DEFAULT 10, "page_current" bigint DEFAULT 1, "data_source" "text" DEFAULT 'tg'::"text", "this_user_id" "text" DEFAULT ''::"text", "team_id_filter" "uuid" DEFAULT NULL::"uuid", "state_code_filter" integer DEFAULT NULL::integer, "sort_by" "text" DEFAULT 'modified_at'::"text", "sort_direction" "text" DEFAULT 'desc'::"text") RETURNS TABLE("id" "uuid", "json" "jsonb", "version" character, "modified_at" timestamp with time zone, "team_id" "uuid", "total_count" bigint)
     LANGUAGE "plpgsql"
-    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'extensions', 'pg_temp'
+    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $_$
 DECLARE
   normalized_page_size bigint;
@@ -20243,6 +20340,12 @@ DECLARE
 BEGIN
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  IF normalized_page_size > 1000 THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'page_size exceeds 1000';
+  END IF;
+  IF normalized_page_current - 1 > 2147483647::bigint / normalized_page_size THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'normalized offset exceeds 2147483647';
+  END IF;
   normalized_sort_by := lower(coalesce(sort_by, 'modified_at'));
   normalized_sort_direction := lower(coalesce(sort_direction, 'desc'));
   normalized_this_user_id := CASE
@@ -20358,7 +20461,7 @@ ALTER FUNCTION "api"."get_latest_flowproperty_versions"("page_size" bigint, "pag
 
 CREATE OR REPLACE FUNCTION "api"."get_latest_lifecyclemodel_versions"("page_size" bigint DEFAULT 10, "page_current" bigint DEFAULT 1, "data_source" "text" DEFAULT 'tg'::"text", "this_user_id" "text" DEFAULT ''::"text", "team_id_filter" "uuid" DEFAULT NULL::"uuid", "state_code_filter" integer DEFAULT NULL::integer, "sort_by" "text" DEFAULT 'modified_at'::"text", "sort_direction" "text" DEFAULT 'desc'::"text") RETURNS TABLE("id" "uuid", "json" "jsonb", "version" character, "modified_at" timestamp with time zone, "team_id" "uuid", "total_count" bigint)
     LANGUAGE "plpgsql"
-    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'extensions', 'pg_temp'
+    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     SET "statement_timeout" TO '60s'
     AS $_$
 DECLARE
@@ -20370,6 +20473,12 @@ DECLARE
 BEGIN
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  IF normalized_page_size > 1000 THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'page_size exceeds 1000';
+  END IF;
+  IF normalized_page_current - 1 > 2147483647::bigint / normalized_page_size THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'normalized offset exceeds 2147483647';
+  END IF;
   normalized_sort_by := lower(coalesce(sort_by, 'modified_at'));
   normalized_sort_direction := lower(coalesce(sort_direction, 'desc'));
   normalized_this_user_id := CASE
@@ -20379,77 +20488,103 @@ BEGIN
   END;
 
   RETURN QUERY
-    WITH visible_rows AS (
-      SELECT l.*
+    WITH visible_keys AS (
+      SELECT l.id, l.version, l.created_at, l.modified_at, l.team_id
       FROM public.lifecyclemodels l
       WHERE ((data_source = 'tg' AND l.state_code = 100) OR (data_source = 'ex' AND l.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL))
         AND (team_id_filter IS NULL OR l.team_id = team_id_filter)
       UNION ALL
-      SELECT l.*
+      SELECT l.id, l.version, l.created_at, l.modified_at, l.team_id
       FROM public.lifecyclemodels l
       WHERE data_source = 'co'
         AND l.state_code = 200
         AND (team_id_filter IS NULL OR l.team_id = team_id_filter)
       UNION ALL
-      SELECT l.*
+      SELECT l.id, l.version, l.created_at, l.modified_at, l.team_id
       FROM public.lifecyclemodels l
       WHERE data_source = 'my'
         AND normalized_this_user_id IS NOT NULL
         AND l.user_id = normalized_this_user_id
         AND (state_code_filter IS NULL OR l.state_code = state_code_filter)
       UNION ALL
-      SELECT l.*
+      SELECT l.id, l.version, l.created_at, l.modified_at, l.team_id
       FROM public.lifecyclemodels l
       WHERE data_source = 'te'
         AND team_id_filter IS NOT NULL
         AND l.team_id = team_id_filter
         AND (state_code_filter IS NULL OR l.state_code = state_code_filter)
     ),
-    latest_rows AS (
-      SELECT DISTINCT ON (visible_rows.id)
-        visible_rows.id,
-        visible_rows.json,
-        visible_rows.version,
-        visible_rows.created_at,
-        visible_rows.modified_at,
-        visible_rows.team_id
-      FROM visible_rows
-      ORDER BY visible_rows.id, visible_rows.version DESC, visible_rows.modified_at DESC
+    latest_keys AS (
+      SELECT DISTINCT ON (visible_keys.id)
+        visible_keys.id,
+        visible_keys.version,
+        visible_keys.created_at,
+        visible_keys.modified_at,
+        visible_keys.team_id
+      FROM visible_keys
+      ORDER BY visible_keys.id, visible_keys.version DESC, visible_keys.modified_at DESC
     ),
-    counted_rows AS (
-      SELECT latest_rows.*, count(*) OVER()::bigint AS total_count
-      FROM latest_rows
+    counted_keys AS (
+      SELECT latest_keys.*, count(*) OVER()::bigint AS total_count
+      FROM latest_keys
+    ),
+    paged_keys AS (
+      SELECT counted_keys.*
+      FROM counted_keys
+      ORDER BY
+        CASE
+          WHEN normalized_sort_by = 'version' AND normalized_sort_direction = 'asc' THEN counted_keys.version
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'version' AND normalized_sort_direction <> 'asc' THEN counted_keys.version
+        END DESC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction = 'asc' THEN counted_keys.created_at
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction <> 'asc' THEN counted_keys.created_at
+        END DESC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction = 'asc' THEN counted_keys.modified_at
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction <> 'asc' THEN counted_keys.modified_at
+        END DESC NULLS LAST,
+        counted_keys.id
+      LIMIT normalized_page_size
+      OFFSET (normalized_page_current - 1) * normalized_page_size
     )
     SELECT
-      counted_rows.id,
-      counted_rows.json,
-      counted_rows.version,
-      counted_rows.modified_at,
-      counted_rows.team_id,
-      counted_rows.total_count
-    FROM counted_rows
+      payload.id,
+      payload.json,
+      payload.version,
+      payload.modified_at,
+      payload.team_id,
+      paged_keys.total_count
+    FROM paged_keys
+    JOIN public.lifecyclemodels payload
+      ON payload.id = paged_keys.id
+     AND payload.version = paged_keys.version
     ORDER BY
       CASE
-        WHEN normalized_sort_by = 'version' AND normalized_sort_direction = 'asc' THEN counted_rows.version
+        WHEN normalized_sort_by = 'version' AND normalized_sort_direction = 'asc' THEN paged_keys.version
       END ASC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'version' AND normalized_sort_direction <> 'asc' THEN counted_rows.version
+        WHEN normalized_sort_by = 'version' AND normalized_sort_direction <> 'asc' THEN paged_keys.version
       END DESC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction = 'asc' THEN counted_rows.created_at
+        WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction = 'asc' THEN paged_keys.created_at
       END ASC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction <> 'asc' THEN counted_rows.created_at
+        WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction <> 'asc' THEN paged_keys.created_at
       END DESC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction = 'asc' THEN counted_rows.modified_at
+        WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction = 'asc' THEN paged_keys.modified_at
       END ASC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction <> 'asc' THEN counted_rows.modified_at
+        WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction <> 'asc' THEN paged_keys.modified_at
       END DESC NULLS LAST,
-      counted_rows.id
-    LIMIT normalized_page_size
-    OFFSET (normalized_page_current - 1) * normalized_page_size;
+      paged_keys.id;
 END;
 $_$;
 
@@ -20459,7 +20594,7 @@ ALTER FUNCTION "api"."get_latest_lifecyclemodel_versions"("page_size" bigint, "p
 
 CREATE OR REPLACE FUNCTION "api"."get_latest_process_versions"("page_size" bigint DEFAULT 10, "page_current" bigint DEFAULT 1, "data_source" "text" DEFAULT 'tg'::"text", "this_user_id" "text" DEFAULT ''::"text", "team_id_filter" "uuid" DEFAULT NULL::"uuid", "state_code_filter" integer DEFAULT NULL::integer, "type_of_data_set_filter" "text" DEFAULT 'all'::"text", "sort_by" "text" DEFAULT 'modified_at'::"text", "sort_direction" "text" DEFAULT 'desc'::"text") RETURNS TABLE("id" "uuid", "json" "jsonb", "version" character, "modified_at" timestamp with time zone, "team_id" "uuid", "model_id" "uuid", "model_version" character, "total_count" bigint)
     LANGUAGE "plpgsql"
-    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'extensions', 'pg_temp'
+    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     SET "statement_timeout" TO '60s'
     AS $_$
 DECLARE
@@ -20471,6 +20606,12 @@ DECLARE
 BEGIN
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  IF normalized_page_size > 1000 THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'page_size exceeds 1000';
+  END IF;
+  IF normalized_page_current - 1 > 2147483647::bigint / normalized_page_size THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'normalized offset exceeds 2147483647';
+  END IF;
   normalized_sort_by := lower(coalesce(sort_by, 'modified_at'));
   normalized_sort_direction := lower(coalesce(sort_direction, 'desc'));
   normalized_this_user_id := CASE
@@ -20479,90 +20620,244 @@ BEGIN
     ELSE NULL::uuid
   END;
 
+  IF coalesce(type_of_data_set_filter, 'all') = 'all' THEN
+    RETURN QUERY
+      WITH visible_keys AS (
+        SELECT p.id, p.version, p.created_at, p.modified_at, p.team_id
+        FROM public.processes p
+        WHERE ((data_source = 'tg' AND p.state_code = 100) OR (data_source = 'ex' AND p.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL))
+          AND (team_id_filter IS NULL OR p.team_id = team_id_filter)
+        UNION ALL
+        SELECT p.id, p.version, p.created_at, p.modified_at, p.team_id
+        FROM public.processes p
+        WHERE data_source = 'co'
+          AND p.state_code = 200
+          AND (team_id_filter IS NULL OR p.team_id = team_id_filter)
+        UNION ALL
+        SELECT p.id, p.version, p.created_at, p.modified_at, p.team_id
+        FROM public.processes p
+        WHERE data_source = 'my'
+          AND normalized_this_user_id IS NOT NULL
+          AND p.user_id = normalized_this_user_id
+          AND (state_code_filter IS NULL OR p.state_code = state_code_filter)
+        UNION ALL
+        SELECT p.id, p.version, p.created_at, p.modified_at, p.team_id
+        FROM public.processes p
+        WHERE data_source = 'te'
+          AND team_id_filter IS NOT NULL
+          AND p.team_id = team_id_filter
+          AND (state_code_filter IS NULL OR p.state_code = state_code_filter)
+      ),
+      latest_keys AS (
+        SELECT DISTINCT ON (visible_keys.id)
+          visible_keys.id,
+          visible_keys.version,
+          visible_keys.created_at,
+          visible_keys.modified_at,
+          visible_keys.team_id
+        FROM visible_keys
+        ORDER BY visible_keys.id, visible_keys.version DESC, visible_keys.modified_at DESC
+      ),
+      counted_keys AS (
+        SELECT latest_keys.*, count(*) OVER()::bigint AS total_count
+        FROM latest_keys
+      ),
+      paged_keys AS (
+        SELECT counted_keys.*
+        FROM counted_keys
+        ORDER BY
+          CASE
+            WHEN normalized_sort_by = 'version' AND normalized_sort_direction = 'asc' THEN counted_keys.version
+          END ASC NULLS LAST,
+          CASE
+            WHEN normalized_sort_by = 'version' AND normalized_sort_direction <> 'asc' THEN counted_keys.version
+          END DESC NULLS LAST,
+          CASE
+            WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction = 'asc' THEN counted_keys.created_at
+          END ASC NULLS LAST,
+          CASE
+            WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction <> 'asc' THEN counted_keys.created_at
+          END DESC NULLS LAST,
+          CASE
+            WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction = 'asc' THEN counted_keys.modified_at
+          END ASC NULLS LAST,
+          CASE
+            WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction <> 'asc' THEN counted_keys.modified_at
+          END DESC NULLS LAST,
+          counted_keys.id
+        LIMIT normalized_page_size
+        OFFSET (normalized_page_current - 1) * normalized_page_size
+      )
+      SELECT
+        payload.id,
+        payload.json,
+        payload.version,
+        payload.modified_at,
+        payload.team_id,
+        payload.model_id,
+        payload.model_version,
+        paged_keys.total_count
+      FROM paged_keys
+      JOIN public.processes payload
+        ON payload.id = paged_keys.id
+       AND payload.version = paged_keys.version
+      ORDER BY
+        CASE
+          WHEN normalized_sort_by = 'version' AND normalized_sort_direction = 'asc' THEN paged_keys.version
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'version' AND normalized_sort_direction <> 'asc' THEN paged_keys.version
+        END DESC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction = 'asc' THEN paged_keys.created_at
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction <> 'asc' THEN paged_keys.created_at
+        END DESC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction = 'asc' THEN paged_keys.modified_at
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction <> 'asc' THEN paged_keys.modified_at
+        END DESC NULLS LAST,
+        paged_keys.id;
+    RETURN;
+  END IF;
+
   RETURN QUERY
-    WITH visible_rows AS (
-      SELECT p.*
+    WITH matched_ids AS (
+      SELECT DISTINCT matched.id
+      FROM (
+        SELECT p.id
+        FROM public.processes p
+        WHERE ((data_source = 'tg' AND p.state_code = 100) OR (data_source = 'ex' AND p.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL))
+          AND (team_id_filter IS NULL OR p.team_id = team_id_filter)
+          AND p.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = type_of_data_set_filter
+        UNION ALL
+        SELECT p.id
+        FROM public.processes p
+        WHERE data_source = 'co'
+          AND p.state_code = 200
+          AND (team_id_filter IS NULL OR p.team_id = team_id_filter)
+          AND p.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = type_of_data_set_filter
+        UNION ALL
+        SELECT p.id
+        FROM public.processes p
+        WHERE data_source = 'my'
+          AND normalized_this_user_id IS NOT NULL
+          AND p.user_id = normalized_this_user_id
+          AND (state_code_filter IS NULL OR p.state_code = state_code_filter)
+          AND p.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = type_of_data_set_filter
+        UNION ALL
+        SELECT p.id
+        FROM public.processes p
+        WHERE data_source = 'te'
+          AND team_id_filter IS NOT NULL
+          AND p.team_id = team_id_filter
+          AND (state_code_filter IS NULL OR p.state_code = state_code_filter)
+          AND p.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = type_of_data_set_filter
+      ) AS matched
+    ),
+    visible_keys AS (
+      SELECT p.id, p.version, p.created_at, p.modified_at, p.team_id
       FROM public.processes p
       WHERE ((data_source = 'tg' AND p.state_code = 100) OR (data_source = 'ex' AND p.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL))
         AND (team_id_filter IS NULL OR p.team_id = team_id_filter)
       UNION ALL
-      SELECT p.*
+      SELECT p.id, p.version, p.created_at, p.modified_at, p.team_id
       FROM public.processes p
       WHERE data_source = 'co'
         AND p.state_code = 200
         AND (team_id_filter IS NULL OR p.team_id = team_id_filter)
       UNION ALL
-      SELECT p.*
+      SELECT p.id, p.version, p.created_at, p.modified_at, p.team_id
       FROM public.processes p
       WHERE data_source = 'my'
         AND normalized_this_user_id IS NOT NULL
         AND p.user_id = normalized_this_user_id
         AND (state_code_filter IS NULL OR p.state_code = state_code_filter)
       UNION ALL
-      SELECT p.*
+      SELECT p.id, p.version, p.created_at, p.modified_at, p.team_id
       FROM public.processes p
       WHERE data_source = 'te'
         AND team_id_filter IS NOT NULL
         AND p.team_id = team_id_filter
         AND (state_code_filter IS NULL OR p.state_code = state_code_filter)
     ),
-    matched_ids AS (
-      SELECT DISTINCT visible_rows.id
-      FROM visible_rows
-      WHERE
-        coalesce(type_of_data_set_filter, 'all') = 'all'
-        OR visible_rows.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = type_of_data_set_filter
+    latest_keys AS (
+      SELECT DISTINCT ON (visible_keys.id)
+        visible_keys.id,
+        visible_keys.version,
+        visible_keys.created_at,
+        visible_keys.modified_at,
+        visible_keys.team_id
+      FROM visible_keys
+      JOIN matched_ids ON matched_ids.id = visible_keys.id
+      ORDER BY visible_keys.id, visible_keys.version DESC, visible_keys.modified_at DESC
     ),
-    latest_rows AS (
-      SELECT DISTINCT ON (visible_rows.id)
-        visible_rows.id,
-        visible_rows.json,
-        visible_rows.version,
-        visible_rows.created_at,
-        visible_rows.modified_at,
-        visible_rows.team_id,
-        visible_rows.model_id,
-        visible_rows.model_version
-      FROM visible_rows
-      JOIN matched_ids ON matched_ids.id = visible_rows.id
-      ORDER BY visible_rows.id, visible_rows.version DESC, visible_rows.modified_at DESC
+    counted_keys AS (
+      SELECT latest_keys.*, count(*) OVER()::bigint AS total_count
+      FROM latest_keys
     ),
-    counted_rows AS (
-      SELECT latest_rows.*, count(*) OVER()::bigint AS total_count
-      FROM latest_rows
+    paged_keys AS (
+      SELECT counted_keys.*
+      FROM counted_keys
+      ORDER BY
+        CASE
+          WHEN normalized_sort_by = 'version' AND normalized_sort_direction = 'asc' THEN counted_keys.version
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'version' AND normalized_sort_direction <> 'asc' THEN counted_keys.version
+        END DESC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction = 'asc' THEN counted_keys.created_at
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction <> 'asc' THEN counted_keys.created_at
+        END DESC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction = 'asc' THEN counted_keys.modified_at
+        END ASC NULLS LAST,
+        CASE
+          WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction <> 'asc' THEN counted_keys.modified_at
+        END DESC NULLS LAST,
+        counted_keys.id
+      LIMIT normalized_page_size
+      OFFSET (normalized_page_current - 1) * normalized_page_size
     )
     SELECT
-      counted_rows.id,
-      counted_rows.json,
-      counted_rows.version,
-      counted_rows.modified_at,
-      counted_rows.team_id,
-      counted_rows.model_id,
-      counted_rows.model_version,
-      counted_rows.total_count
-    FROM counted_rows
+      payload.id,
+      payload.json,
+      payload.version,
+      payload.modified_at,
+      payload.team_id,
+      payload.model_id,
+      payload.model_version,
+      paged_keys.total_count
+    FROM paged_keys
+    JOIN public.processes payload
+      ON payload.id = paged_keys.id
+     AND payload.version = paged_keys.version
     ORDER BY
       CASE
-        WHEN normalized_sort_by = 'version' AND normalized_sort_direction = 'asc' THEN counted_rows.version
+        WHEN normalized_sort_by = 'version' AND normalized_sort_direction = 'asc' THEN paged_keys.version
       END ASC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'version' AND normalized_sort_direction <> 'asc' THEN counted_rows.version
+        WHEN normalized_sort_by = 'version' AND normalized_sort_direction <> 'asc' THEN paged_keys.version
       END DESC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction = 'asc' THEN counted_rows.created_at
+        WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction = 'asc' THEN paged_keys.created_at
       END ASC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction <> 'asc' THEN counted_rows.created_at
+        WHEN normalized_sort_by = 'created_at' AND normalized_sort_direction <> 'asc' THEN paged_keys.created_at
       END DESC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction = 'asc' THEN counted_rows.modified_at
+        WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction = 'asc' THEN paged_keys.modified_at
       END ASC NULLS LAST,
       CASE
-        WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction <> 'asc' THEN counted_rows.modified_at
+        WHEN normalized_sort_by = 'modified_at' AND normalized_sort_direction <> 'asc' THEN paged_keys.modified_at
       END DESC NULLS LAST,
-      counted_rows.id
-    LIMIT normalized_page_size
-    OFFSET (normalized_page_current - 1) * normalized_page_size;
+      paged_keys.id;
 END;
 $_$;
 
@@ -20572,7 +20867,7 @@ ALTER FUNCTION "api"."get_latest_process_versions"("page_size" bigint, "page_cur
 
 CREATE OR REPLACE FUNCTION "api"."get_latest_source_versions"("page_size" bigint DEFAULT 10, "page_current" bigint DEFAULT 1, "data_source" "text" DEFAULT 'tg'::"text", "this_user_id" "text" DEFAULT ''::"text", "team_id_filter" "uuid" DEFAULT NULL::"uuid", "state_code_filter" integer DEFAULT NULL::integer, "sort_by" "text" DEFAULT 'modified_at'::"text", "sort_direction" "text" DEFAULT 'desc'::"text") RETURNS TABLE("id" "uuid", "json" "jsonb", "version" character, "modified_at" timestamp with time zone, "team_id" "uuid", "total_count" bigint)
     LANGUAGE "plpgsql"
-    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'extensions', 'pg_temp'
+    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $_$
 DECLARE
   normalized_page_size bigint;
@@ -20583,6 +20878,12 @@ DECLARE
 BEGIN
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  IF normalized_page_size > 1000 THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'page_size exceeds 1000';
+  END IF;
+  IF normalized_page_current - 1 > 2147483647::bigint / normalized_page_size THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'normalized offset exceeds 2147483647';
+  END IF;
   normalized_sort_by := lower(coalesce(sort_by, 'modified_at'));
   normalized_sort_direction := lower(coalesce(sort_direction, 'desc'));
   normalized_this_user_id := CASE
@@ -20698,7 +20999,7 @@ ALTER FUNCTION "api"."get_latest_source_versions"("page_size" bigint, "page_curr
 
 CREATE OR REPLACE FUNCTION "api"."get_latest_unitgroup_versions"("page_size" bigint DEFAULT 10, "page_current" bigint DEFAULT 1, "data_source" "text" DEFAULT 'tg'::"text", "this_user_id" "text" DEFAULT ''::"text", "team_id_filter" "uuid" DEFAULT NULL::"uuid", "state_code_filter" integer DEFAULT NULL::integer, "sort_by" "text" DEFAULT 'modified_at'::"text", "sort_direction" "text" DEFAULT 'desc'::"text") RETURNS TABLE("id" "uuid", "json" "jsonb", "version" character, "modified_at" timestamp with time zone, "team_id" "uuid", "total_count" bigint)
     LANGUAGE "plpgsql"
-    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'extensions', 'pg_temp'
+    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $_$
 DECLARE
   normalized_page_size bigint;
@@ -20709,6 +21010,12 @@ DECLARE
 BEGIN
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  IF normalized_page_size > 1000 THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'page_size exceeds 1000';
+  END IF;
+  IF normalized_page_current - 1 > 2147483647::bigint / normalized_page_size THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'normalized offset exceeds 2147483647';
+  END IF;
   normalized_sort_by := lower(coalesce(sort_by, 'modified_at'));
   normalized_sort_direction := lower(coalesce(sort_direction, 'desc'));
   normalized_this_user_id := CASE
@@ -24505,19 +24812,20 @@ CREATE OR REPLACE FUNCTION "api"."policy_review_can_read"("p_review_id" "uuid", 
     select 1
     from private.reviews as r
     where r.id = p_review_id
-      and coalesce(p_actor, auth.uid()) is not null
+      and auth.uid() is not null
+      and (p_actor is null or p_actor = auth.uid())
       and (
-        api.cmd_review_is_review_admin(coalesce(p_actor, auth.uid()))
-        or ((r.json -> 'user' ->> 'id')::uuid = coalesce(p_actor, auth.uid()))
+        api.cmd_review_is_review_admin(auth.uid())
+        or ((r.json -> 'user' ->> 'id')::uuid = auth.uid())
         or (
-          api.cmd_review_is_review_member(coalesce(p_actor, auth.uid()))
+          api.cmd_review_is_review_member(auth.uid())
           and (
-            coalesce(r.reviewer_id, '[]'::jsonb) ? coalesce(p_actor, auth.uid())::text
+            coalesce(r.reviewer_id, '[]'::jsonb) ? auth.uid()::text
             or exists (
               select 1
               from private.comments as c
               where c.review_id = r.id
-                and c.reviewer_id = coalesce(p_actor, auth.uid())
+                and c.reviewer_id = auth.uid()
             )
           )
         )
@@ -121216,14 +121524,14 @@ CREATE POLICY "Enable read access for authenticated users" ON "public"."lifecycl
 
 CREATE POLICY "Enable read access for authenticated users" ON "public"."processes" FOR SELECT TO "authenticated" USING ((("state_code" >= 100) OR (( SELECT "auth"."uid"() AS "uid") = "user_id") OR (EXISTS ( SELECT 1
    FROM "private"."roles"
-  WHERE (("roles"."team_id" = "processes"."team_id") AND (("roles"."role")::"text" = ANY (ARRAY[('admin'::character varying)::"text", ('member'::character varying)::"text", ('owner'::character varying)::"text"])) AND ("roles"."user_id" = ( SELECT "auth"."uid"() AS "uid"))))) OR ((EXISTS ( SELECT 1
+  WHERE (("roles"."team_id" = "processes"."team_id") AND (("roles"."role")::"text" = ANY (ARRAY[('admin'::character varying)::"text", ('member'::character varying)::"text", ('owner'::character varying)::"text"])) AND ("roles"."user_id" = ( SELECT "auth"."uid"() AS "uid"))))) OR (("state_code" = 20) AND ((EXISTS ( SELECT 1
    FROM "private"."roles"
   WHERE (("roles"."team_id" = '00000000-0000-0000-0000-000000000000'::"uuid") AND (("roles"."role")::"text" = 'review-admin'::"text") AND ("roles"."user_id" = ( SELECT "auth"."uid"() AS "uid"))))) OR (EXISTS ( SELECT 1
    FROM "private"."reviews" "r"
   WHERE (("r"."state_code" > 0) AND (((("r"."json" -> 'data'::"text") ->> 'id'::"text"))::"uuid" = "processes"."id") AND ((("r"."json" -> 'data'::"text") ->> 'version'::"text") = ("processes"."version")::"text") AND ("r"."reviewer_id" @> "jsonb_build_array"((( SELECT "auth"."uid"() AS "uid"))::"text"))))) OR (EXISTS ( SELECT 1
    FROM "private"."reviews" "r"
   WHERE (("r"."id" IN ( SELECT (("review_item"."value" ->> 'id'::"text"))::"uuid" AS "uuid"
-           FROM "jsonb_array_elements"("processes"."reviews") "review_item"("value"))) AND ("r"."reviewer_id" @> "jsonb_build_array"((( SELECT "auth"."uid"() AS "uid"))::"text")))))) OR (("state_code" = '-1'::integer) AND (( SELECT "auth"."uid"() AS "uid") IS NOT NULL))));
+           FROM "jsonb_array_elements"("processes"."reviews") "review_item"("value"))) AND ("r"."reviewer_id" @> "jsonb_build_array"((( SELECT "auth"."uid"() AS "uid"))::"text"))))))) OR (("state_code" = '-1'::integer) AND (( SELECT "auth"."uid"() AS "uid") IS NOT NULL))));
 
 
 
@@ -122123,8 +122431,8 @@ GRANT ALL ON FUNCTION "api"."cmd_user_update_contact"("p_user_id" "uuid", "p_con
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."contacts" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."contacts" TO "authenticated";
+GRANT SELECT ON TABLE "public"."contacts" TO "anon";
+GRANT SELECT ON TABLE "public"."contacts" TO "authenticated";
 GRANT ALL ON TABLE "public"."contacts" TO "service_role";
 GRANT SELECT ON TABLE "public"."contacts" TO "api_internal_executor";
 
@@ -122135,8 +122443,8 @@ GRANT ALL ON FUNCTION "api"."contacts_embedding_ft_input"("proc" "public"."conta
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."flowproperties" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."flowproperties" TO "authenticated";
+GRANT SELECT ON TABLE "public"."flowproperties" TO "anon";
+GRANT SELECT ON TABLE "public"."flowproperties" TO "authenticated";
 GRANT ALL ON TABLE "public"."flowproperties" TO "service_role";
 GRANT SELECT ON TABLE "public"."flowproperties" TO "api_internal_executor";
 
@@ -122172,8 +122480,8 @@ GRANT ALL ON FUNCTION "api"."flowproperties_embedding_ft_input"("proc" "public".
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."flows" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."flows" TO "authenticated";
+GRANT SELECT ON TABLE "public"."flows" TO "anon";
+GRANT SELECT ON TABLE "public"."flows" TO "authenticated";
 GRANT ALL ON TABLE "public"."flows" TO "service_role";
 GRANT SELECT ON TABLE "public"."flows" TO "api_internal_executor";
 
@@ -122528,8 +122836,8 @@ GRANT ALL ON FUNCTION "api"."lcia_scope_closure_is_manager"() TO "api_internal_e
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."lifecyclemodels" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."lifecyclemodels" TO "authenticated";
+GRANT SELECT ON TABLE "public"."lifecyclemodels" TO "anon";
+GRANT SELECT ON TABLE "public"."lifecyclemodels" TO "authenticated";
 GRANT ALL ON TABLE "public"."lifecyclemodels" TO "service_role";
 GRANT SELECT ON TABLE "public"."lifecyclemodels" TO "api_internal_executor";
 
@@ -122922,8 +123230,8 @@ GRANT ALL ON FUNCTION "api"."portal_sitemap_shard_v3"("p_allowed_brands" "text"[
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."processes" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."processes" TO "authenticated";
+GRANT SELECT ON TABLE "public"."processes" TO "anon";
+GRANT SELECT ON TABLE "public"."processes" TO "authenticated";
 GRANT ALL ON TABLE "public"."processes" TO "service_role";
 GRANT SELECT ON TABLE "public"."processes" TO "api_internal_executor";
 
@@ -123545,8 +123853,8 @@ REVOKE ALL ON FUNCTION "api"."semantic_search_unitgroups_v1"("query_embedding" "
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."sources" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."sources" TO "authenticated";
+GRANT SELECT ON TABLE "public"."sources" TO "anon";
+GRANT SELECT ON TABLE "public"."sources" TO "authenticated";
 GRANT ALL ON TABLE "public"."sources" TO "service_role";
 GRANT SELECT ON TABLE "public"."sources" TO "api_internal_executor";
 
@@ -124077,8 +124385,8 @@ GRANT ALL ON FUNCTION "api"."svc_worker_read_job"("p_job_id" "uuid", "p_include_
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."unitgroups" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."unitgroups" TO "authenticated";
+GRANT SELECT ON TABLE "public"."unitgroups" TO "anon";
+GRANT SELECT ON TABLE "public"."unitgroups" TO "authenticated";
 GRANT ALL ON TABLE "public"."unitgroups" TO "service_role";
 GRANT SELECT ON TABLE "public"."unitgroups" TO "api_internal_executor";
 
@@ -129124,15 +129432,15 @@ GRANT SELECT ON TABLE "private"."worker_job_kinds" TO "api_internal_executor";
 
 
 
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,UPDATE ON TABLE "public"."ilcd" TO "anon";
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,UPDATE ON TABLE "public"."ilcd" TO "authenticated";
+GRANT SELECT ON TABLE "public"."ilcd" TO "anon";
+GRANT SELECT ON TABLE "public"."ilcd" TO "authenticated";
 GRANT ALL ON TABLE "public"."ilcd" TO "service_role";
 GRANT SELECT ON TABLE "public"."ilcd" TO "api_internal_executor";
 
 
 
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,UPDATE ON TABLE "public"."lciamethods" TO "anon";
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,UPDATE ON TABLE "public"."lciamethods" TO "authenticated";
+GRANT SELECT ON TABLE "public"."lciamethods" TO "anon";
+GRANT SELECT ON TABLE "public"."lciamethods" TO "authenticated";
 GRANT ALL ON TABLE "public"."lciamethods" TO "service_role";
 GRANT SELECT ON TABLE "public"."lciamethods" TO "api_internal_executor";
 

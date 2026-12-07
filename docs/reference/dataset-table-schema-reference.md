@@ -18,9 +18,9 @@ checkPaths:
   - supabase/workspace/schemas/public/tables/*/table.sql
   - scripts/check_dataset_schema_reference.py
   - scripts/test_check_dataset_schema_reference.py
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 created authoritative public dataset table schema reference synchronized against supabase/workspace/schemas/public/tables/*/table.sql via scripts/check_dataset_schema_reference.py."
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 revoked INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, and TRIGGER from anon/authenticated across all 9 public core tables; table columns, PostgreSQL types, defaults, and primary keys are unchanged and verified by check_dataset_schema_reference.py."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

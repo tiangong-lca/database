@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 新增 scripts/check_dataset_schema_reference.py 与 scripts/test_check_dataset_schema_reference.py，用于离线校验 public 表 DDL 与 docs/reference/dataset-table-schema-reference.md 一致性。"
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 修复了 scripts/data_migrations/tidas_schema_202606/runner.py 的逐批顶层事务提交与提交后审计记账逻辑，并在 tests/data_migrations/test_tidas_schema_202606.py 补充单元测试；脚本入口与命令行用法保持不变。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
