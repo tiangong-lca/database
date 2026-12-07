@@ -30,9 +30,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 added atomic guarded batch draft save RPC (api.cmd_dataset_save_draft_batch), service-only pgmq backlog summary RPC (api.svc_pgmq_queue_backlog_summary), and authoritative public dataset table schema reference with drift check."
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 hardened processes SELECT RLS, revoked all non-SELECT privileges across all 9 public core tables, added visibility/link guards to cmd_notification_send_validation_issue, bound policy_review_can_read to auth.uid(), and bounded/key-paginated get_latest_*_versions; schema boundaries and object ownership remain unchanged."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

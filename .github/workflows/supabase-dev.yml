@@ -139,6 +139,7 @@ jobs:
           python scripts/check_review_metadata_contract.py
           python3 scripts/check_dataset_schema_reference.py
           python3 -B -m unittest scripts/test_check_dataset_schema_reference.py
+          python3 -B -m unittest tests/data_migrations/test_tidas_schema_202606.py
           python scripts/test_resolve_migration_head.py
           python scripts/test_study_reporting_quiescence.py
           python3 scripts/test_configure_derivative_scheduler.py
@@ -246,6 +247,7 @@ jobs:
           supabase test db supabase/tests/20261002_sources_rls_performance.sql
           supabase test db supabase/tests/20260921_guarded_dataset_save_draft.sql
           supabase test db supabase/tests/20261206103000_dataset_save_draft_batch_and_pgmq_monitor.sql
+          supabase test db supabase/tests/20261207100000_tier1_security_and_pagination_hardening.sql
           supabase test db supabase/tests/20260526_dataset_extraction_jobs.sql
           supabase test db supabase/tests/20260528_webhook_hook_governance.sql
           supabase test db supabase/tests/20260713_json_ordered_derivative_webhooks.sql

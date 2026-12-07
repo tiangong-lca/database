@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 已将 api.cmd_dataset_save_draft_batch 与 api.svc_pgmq_queue_backlog_summary 同步至 remote_schema.sql、schemas/api/functions/ 与 database.types.ts。"
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 已将迁移 20261207100000_tier1_security_and_pagination_hardening.sql（processes SELECT 策略、9 张 public 核心表 GRANT 与 9 个 api 函数加固）同步至 remote_schema.sql 与 schemas/；database.types.ts 函数签名无变化。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

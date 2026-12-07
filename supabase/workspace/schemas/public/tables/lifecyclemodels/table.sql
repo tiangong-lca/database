@@ -25,9 +25,9 @@ ALTER TABLE ONLY "public"."lifecyclemodels"
 
 ALTER TABLE "public"."lifecyclemodels" ENABLE ROW LEVEL SECURITY;
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."lifecyclemodels" TO "anon";
+GRANT SELECT ON TABLE "public"."lifecyclemodels" TO "anon";
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."lifecyclemodels" TO "authenticated";
+GRANT SELECT ON TABLE "public"."lifecyclemodels" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."lifecyclemodels" TO "service_role";
 

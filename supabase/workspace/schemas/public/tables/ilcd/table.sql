@@ -15,9 +15,9 @@ ALTER TABLE ONLY "public"."ilcd"
 
 ALTER TABLE "public"."ilcd" ENABLE ROW LEVEL SECURITY;
 
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,UPDATE ON TABLE "public"."ilcd" TO "anon";
+GRANT SELECT ON TABLE "public"."ilcd" TO "anon";
 
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,UPDATE ON TABLE "public"."ilcd" TO "authenticated";
+GRANT SELECT ON TABLE "public"."ilcd" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."ilcd" TO "service_role";
 

@@ -1,6 +1,6 @@
 CREATE OR REPLACE FUNCTION "api"."get_latest_unitgroup_versions"("page_size" bigint DEFAULT 10, "page_current" bigint DEFAULT 1, "data_source" "text" DEFAULT 'tg'::"text", "this_user_id" "text" DEFAULT ''::"text", "team_id_filter" "uuid" DEFAULT NULL::"uuid", "state_code_filter" integer DEFAULT NULL::integer, "sort_by" "text" DEFAULT 'modified_at'::"text", "sort_direction" "text" DEFAULT 'desc'::"text") RETURNS TABLE("id" "uuid", "json" "jsonb", "version" character, "modified_at" timestamp with time zone, "team_id" "uuid", "total_count" bigint)
     LANGUAGE "plpgsql"
-    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'extensions', 'pg_temp'
+    SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $_$
 DECLARE
   normalized_page_size bigint;
@@ -11,6 +11,12 @@ DECLARE
 BEGIN
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  IF normalized_page_size > 1000 THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'page_size exceeds 1000';
+  END IF;
+  IF normalized_page_current - 1 > 2147483647::bigint / normalized_page_size THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'normalized offset exceeds 2147483647';
+  END IF;
   normalized_sort_by := lower(coalesce(sort_by, 'modified_at'));
   normalized_sort_direction := lower(coalesce(sort_direction, 'desc'));
   normalized_this_user_id := CASE

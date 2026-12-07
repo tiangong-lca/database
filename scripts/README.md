@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 added scripts/check_dataset_schema_reference.py and scripts/test_check_dataset_schema_reference.py to verify public table DDL parity with docs/reference/dataset-table-schema-reference.md."
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 fixed per-batch top-level transaction commit and post-commit audit logging in scripts/data_migrations/tidas_schema_202606/runner.py with unit tests in tests/data_migrations/test_tidas_schema_202606.py; script entrypoints and CLI usage remain unchanged."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml

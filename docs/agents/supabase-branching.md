@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 wired the new batch draft save / pgmq backlog pgTAP suite and dataset schema reference drift check into the Dev contract workflow without changing branch bindings or deployment policy."
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 wired the #1040 security/pagination pgTAP suite and TIDAS runner unit tests into the Dev contract workflow without changing branch bindings or deployment policy."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

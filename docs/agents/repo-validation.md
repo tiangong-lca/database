@@ -32,9 +32,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-06
-lastReviewedCommit: 5c5926cb2242eafe120cdd1e8db8b74a9bc524c9
-lastReviewedNote: "Database #1036 added atomic guarded batch draft save RPC (api.cmd_dataset_save_draft_batch), service-only pgmq backlog summary RPC (api.svc_pgmq_queue_backlog_summary), and authoritative public dataset table schema reference with drift check."
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
+lastReviewedNote: "Database #1040 added pgTAP regression suite 20261207100000_tier1_security_and_pagination_hardening.sql, updated 20260405_core_raw_write_revoke.sql / 20260405_notification_query_command_rpcs.sql / 20260806_api_contract_closure.sql, and wired TIDAS runner transaction unit tests into CI."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -48,6 +48,17 @@ related:
 2. run the minimum proof for that change type
 3. add stronger proof only when the risk actually increases
 4. record exact commands, SQL files, and environments in the PR
+
+## Tier-1 Security and Pagination Hardening (#1040)
+
+Run `python3 -B -m unittest tests/data_migrations/test_tidas_schema_202606.py`
+and `python3 scripts/check_dataset_schema_reference.py` offline. On a blank PG17
+replay, run
+`supabase/tests/20261207100000_tier1_security_and_pagination_hardening.sql`
+alongside `20260405_core_raw_write_revoke.sql`,
+`20260405_notification_query_command_rpcs.sql`,
+`20260805_full_schema_cutover.sql`, and `20260806_api_contract_closure.sql`,
+and verify zero drift on `supabase/workspace/`.
 
 ## Guarded Batch Draft Save, PGMQ Backlog Summary, and Dataset Schema Reference (#1036)
 
