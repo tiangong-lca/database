@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
-lastReviewedNote: "Database #1044 redacted DB URL credentials in scripts/_db_workflow.py (tested in tests/test_db_workflow.py), deduplicated Study test-support wrappers onto scripts/_study_test_support.py, and removed the dead retired-v1 script benchmark_portal_navigation_writes.py; public CLI entrypoints remain unchanged."
+lastReviewedAt: 2026-12-14
+lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
+lastReviewedNote: "Database #1046 reviewed the isolated schema and Data API type refresh instructions. CLI and generation tools are unchanged."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml

@@ -257,6 +257,7 @@ jobs:
           supabase test db supabase/tests/20261206103000_dataset_save_draft_batch_and_pgmq_monitor.sql
           supabase test db supabase/tests/20261207100000_tier1_security_and_pagination_hardening.sql
           supabase test db supabase/tests/20261207150000_guard_cron_and_embeddings_fallback.sql
+          supabase test db supabase/tests/20261214_lca_result_corrections.sql
           supabase test db supabase/tests/20260526_dataset_extraction_jobs.sql
           supabase test db supabase/tests/20260528_webhook_hook_governance.sql
           supabase test db supabase/tests/20260713_json_ordered_derivative_webhooks.sql

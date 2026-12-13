@@ -38,9 +38,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
-lastReviewedNote: "Database #1044 added empty-queue cron gating for util.process_dataset_extraction_jobs and coalesce fallback for util.process_embeddings, redacted DB URL credentials in scripts/_db_workflow.py, cleaned up dead/duplicated helper scripts, and wired missing offline checks and verified pgTAP suites into supabase-dev.yml; repo ownership, branch policy, and schema boundaries remain unchanged."
+lastReviewedAt: 2026-12-14
+lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
+lastReviewedNote: "Database #1046 adds a private correction relation for verified ordinary results and exercises the existing service projections in local CI. Repository ownership, branch targets, authorization and deployment rules are unchanged."
 related:
   - .docpact/config.yaml
   - docs/agents/repo-validation.md

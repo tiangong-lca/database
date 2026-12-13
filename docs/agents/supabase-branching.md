@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
-lastReviewedNote: "Database #1044 wired auth email template contract checks, tests/test_db_workflow.py, the #1044 cron/embeddings pgTAP suite, and verified omitted current-schema pgTAP suites into the Dev contract workflow without changing branch bindings or deployment policy."
+lastReviewedAt: 2026-12-14
+lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
+lastReviewedNote: "Database #1046 exercises the result correction suite in the existing local-contract checks. No change to deployment, Preview or activation."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
