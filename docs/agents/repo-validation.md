@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
-lastReviewedNote: "Database #1054 adds rollback coverage for full projection trigger chains. Database #1052 specifies live guard drift checks and isolated regression conditions. Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
+lastReviewedCommit: b35e82890ad9caace0df1336996e0c678121e901
+lastReviewedNote: "Database #1056 Records rollback, negative and transport checks for BAFU draft length evidence. Database #1054 adds rollback coverage for full projection trigger chains. Database #1052 specifies live guard drift checks and isolated regression conditions. Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2500,6 +2500,8 @@ Run `supabase/tests/20261112_final_result_publication_history.sql` after applyin
 Run `supabase test db supabase/tests/20261214_console_maintenance_audit.sql` against the task-owned local test database. The [maintenance contract](console-maintenance-audit-contract.md) defines the three command names and their typed principal attribution. The rollback suite uses temporary reference routines and synthetic values to verify UUID generation, actual session/effective role binding, explicit null Auth, registration collision and drift refusal, human-command query isolation, exact replay, compensation and atomic zero-write failure. Cross-check the external Console producer separately before adoption. No persistent function, role, permission or migration is installed by this proof.
 
 For `complete_bilingual_flow_qualifiers_v1`, require before-and-after validation reports for the entire Process. Cross-check selected paths, exact public Flow versions, preserved prefixes in both languages and every unchanged exchange. Exercise the refusal cases in the [rule contract](console-maintenance-audit-contract.md#process-metadata-rules), including a separate invalid field outside the selected exchanges. The audit SQL tests cover attribution and transaction behavior. The external Console producer must independently prove the rule, derivative checks and exact recovery before use.
+
+For [BAFU owner-draft length corrections](console-maintenance-audit-contract.md#bafu-owner-draft-length-correction), run the same rollback suite. Verify native attribution, the unit transition, source and record digests, the permitted fields and unchanged owner and state. Distinguish an idempotent retry from applying the scale twice. Require compensation to name and reverse one prior apply. Review the actual Console producer and independent Dev readback separately. Temporary database fixtures cannot establish a source archive’s authenticity or a deployment’s operating authority.
 
 ## Dataset review guard verification
 

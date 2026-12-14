@@ -7,7 +7,7 @@ authoritative: true
 owner: database-engine
 language: en
 whenToUse:
-  - defining bounded Console metadata maintenance with a direct database connection
+  - defining bounded Console maintenance with a direct database connection
   - reviewing maintenance principal registration or an automated correction receipt
 whenToUpdate:
   - when the three maintenance audit commands, identity fields or replay rules change
@@ -18,15 +18,15 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - supabase/workspace/schemas/private/tables/command_audit_log/**
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: 8df2fd427f71c6b58bb558298c8f2605c798d8da
-lastReviewedNote: "Database #1050 specifies a distinct prospective rule for append-only bilingual Flow qualifiers. Database #1048 defines three maintenance-only audit command meanings and a synthetic transaction proof. Existing commands, permissions, schema and deployment authority remain unchanged."
+lastReviewedCommit: b35e82890ad9caace0df1336996e0c678121e901
+lastReviewedNote: "Database #1056 Defines a distinct, evidence-bound owner-draft length correction and exact compensation. All prior rules retain their original meaning. Database #1050 specifies a distinct prospective rule for append-only bilingual Flow qualifiers. Database #1048 defines three maintenance-only audit command meanings and a synthetic transaction proof. Existing commands, permissions, schema and deployment authority remain unchanged."
 related:
   - ../../AGENTS.md
   - ./repo-validation.md
   - ./repo-architecture.md
 ---
 
-The existing Console controlled SQL channel may record bounded metadata corrections using the actual database execution principal. This document defines its audit data format. It adds no installed function, schema object, login, role grant or operation permission. The executing Console workflow remains responsible for its supported transport, authorization, frozen inputs, validation and per-row acceptance.
+The existing Console controlled SQL channel may record bounded metadata and source-derived draft length corrections using the actual database execution principal. This document defines its audit data format. It adds no installed function, schema object, login, role grant or operation permission. The executing Console workflow remains responsible for its supported transport, authorization, frozen inputs, validation and per-row acceptance.
 
 ## Command meanings
 
@@ -68,7 +68,7 @@ An execution request references `principal_record_id` and `principal_sha256`. Re
 
 Each action records `batch_id`, `decision_id`, `rule_id`, `before_sha256`, `after_sha256`, `evidence_sha256`, `authorization_sha256`, `grant_sha256`, `inputs_sha256`, `manifest_sha256` and `runtime_policy_sha256`. Digests use 64 lowercase hexadecimal characters. The payload also stores the principal reference, principal hash, identity and mandatory flags. Machine-rule acceptance leaves all human-verdict fields pending. The data author, decision authority and database executor remain separately attributable.
 
-Console owns the executable predicates. Its current contract must exclude Worldsteel and affected references, models, frozen results, other owners' drafts and every state-20 record. It must preserve amounts, directions, units, references, versions, state and ownership. The existing controlled-write setting, triggers, per-row audit, locks, source closure and independent readback remain applicable. The complete transaction allows at most 25 target entities.
+Console owns the executable predicates. Its current contract must exclude Worldsteel and affected references, models, frozen results, other owners' drafts and every state-20 record. All rules preserve directions, reference identities, unit definitions, versions, state and ownership. Metadata rules also preserve every amount. Only the scoped length rule below can change a numeric value. The existing controlled-write setting, triggers, per-row audit, locks, source closure and independent readback remain applicable. The complete transaction allows at most 25 target entities.
 
 A replay key binds command, principal registration, batch and decision to the exact target, evidence and before/after digests. Lock that key and all source and target rows in a deterministic order. An exact completed replay returns the original receipt only after independent current-content verification. Different evidence or target data under the same key refuses the whole transaction. A missing response requires readback before any retry.
 
@@ -91,6 +91,42 @@ The separate prospective rule `complete_bilingual_flow_qualifiers_v1` permits on
 | Only English exists or one language already contains a qualifier. | Reject this rule. Do not substitute a missing-language grant. |
 | A second reference is unresolved, the commissioner is missing or the source has a disputed translation. | Hold the Process even when the selected names would pass. |
 | The original apply completed and a later edit changed one field. | Reject compensation against the stale postimage. Preserve both events. |
+
+## BAFU owner-draft length correction
+
+`restore_bafu_retained_length_v1` is a distinct rule under the existing native apply and compensation commands. It covers one non-reference road-noise output per Process whose original BAFU quantity is still in kilometres after the retained private Flow acquired its reference property in metres. This contract defines audit evidence only. It does not install an execution service or confer authority.
+
+### Scope and independent evidence
+
+- Require a fresh, explicit grant for this rule alone, the registered principal, the exact owner and target environment, the complete input digest and an exact entity list. Keep each transaction within the existing 25-target limit. A metadata grant cannot select this rule. Keep human decisions pending.
+- The only writable object is an independent, quality-verified Process at state 0 owned by the BAFU principal selected by the approved `bafu-owner-draft` profile. Refuse public targets, other authors, models, active or pending reviews, protected or released objects, unresolved dependencies, disputed sources and excluded or inseparable mixed scopes. Only exact public state-100 records and same-owner draft support records are eligible as read-only dependencies.
+- Match the original approved archive and exact member bytes, source process, exchange position, source number and occurrence, original unit, direction and decimal amount. Bind the initial private Flow, the retained Flow revision and the completed length-property transition. A current unit alone cannot prove an earlier conversion was omitted.
+- Require one positive output outside the quantitative reference. Both preimage amounts must equal the original source quantity. Refuse ambiguity, variables, allocations, bounds, already-scaled amounts or any other physical conversion. Derive both `meanAmount` and `resultingAmount` from the original decimal quantity multiplied by exactly 1,000. Preserve every other quantity, exchange position, existing reference and direction.
+- Only documented additions of missing qualifiers to an existing English and Chinese reference pair are eligible alongside the amount. Recompute the complete names from that same Flow revision in the same language order. Preserve each existing text as a prefix and bind the exact paths and original and resulting texts. Never add a language, remove text, change the reference or infer a translation. The authoritative Flow, the selected version and a complete postimage validation must agree.
+- Require strict dual-schema checks and full CLI evidence for the entire postimage, including every reference. Reject unrelated existing defects. Do not replace unknown annual quantities, change quality flags or borrow another profile’s exception.
+
+### Audit fields and reversal
+
+Retain all common principal, grant, policy, evidence, batch, decision and before/after fields. In addition, require the following.
+
+| Field | Required value or evidence |
+| --- | --- |
+| `rule`, `rule_id` | Both equal `restore_bafu_retained_length_v1`. |
+| `scope_profile` | `bafu-owner-draft` |
+| `quantity.position`, `quantity.internal_id` | Zero-based integer exchange position and its unique decimal string identifier. |
+| `quantity.flow_id`, `quantity.flow_version` | The exact retained private road-noise Flow. |
+| `quantity.property_id`, `quantity.property_version`, `quantity.unit_group_id`, `quantity.unit_group_version` | The exact current length property and unit group. Check both reference coefficients and the metre unit. |
+| `quantity.source_archive_sha256`, `quantity.source_member_sha256` | Digests of the verified archive and source member. Do not embed source documents or signed links in the audit. |
+| `quantity.source_number`, `quantity.occurrence` | Original exchange number as a decimal string and its positive integer occurrence in the source process. |
+| `quantity.direction`, `quantity.source_unit`, `quantity.target_unit`, `quantity.factor` | The strings `Output`, `km`, `m`, `1000`, respectively. |
+| `quantity.source_amount`, `quantity.before_amount`, `quantity.after_amount` | Positive finite decimal strings from the verified forward calculation. |
+| `qualifier_count`, `qualifier_sha256` | Number of selected bilingual pairs and the digest of the ordered qualifier evidence, including the empty list when absent. |
+
+For the qualifier digest, serialize the selected entries in ascending exchange position. Each entry has exactly `position`, `internal_id`, `flow_id`, `version`, `before` and `after`. Keep the original and corrected short-description arrays in stored order. Hash the UTF-8 bytes of `json.dumps(entries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))` with SHA-256. PostgreSQL `jsonb::text` uses different whitespace and key ordering.
+
+Lock the target and complete dependency set in deterministic order and recheck account, state, identity, original bytes, review constraints and display scope before mutation. Write only the approved ordered document. Verify the derived JSON mirror, timestamps, projection contract and audit before commit. After commit verify independent readback, derivatives and affected consumers. The same replay key must not multiply the quantity again.
+
+Compensation requires a new grant bound to the original operation, the real apply event and the unchanged postimage. Preserve the forward `quantity` and qualifier evidence, reverse the before/after content hashes and restore the exact original bytes. Do not undo the operation by a fresh division, delete its history or overwrite later edits. Keep unrelated admission checks and the original principal and review boundaries in force.
 
 ## Public catalog safety
 
