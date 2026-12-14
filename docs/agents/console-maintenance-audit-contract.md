@@ -18,8 +18,8 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - supabase/workspace/schemas/private/tables/command_audit_log/**
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: b652b3852cd0b232c7e52f414f66a16056a36904
-lastReviewedNote: "Database #1048 defines three maintenance-only audit command meanings and a synthetic transaction proof. Existing commands, permissions, schema and deployment authority remain unchanged."
+lastReviewedCommit: 8df2fd427f71c6b58bb558298c8f2605c798d8da
+lastReviewedNote: "Database #1050 specifies a distinct prospective rule for append-only bilingual Flow qualifiers. Database #1048 defines three maintenance-only audit command meanings and a synthetic transaction proof. Existing commands, permissions, schema and deployment authority remain unchanged."
 related:
   - ../../AGENTS.md
   - ./repo-validation.md
@@ -68,11 +68,29 @@ An execution request references `principal_record_id` and `principal_sha256`. Re
 
 Each action records `batch_id`, `decision_id`, `rule_id`, `before_sha256`, `after_sha256`, `evidence_sha256`, `authorization_sha256`, `grant_sha256`, `inputs_sha256`, `manifest_sha256` and `runtime_policy_sha256`. Digests use 64 lowercase hexadecimal characters. The payload also stores the principal reference, principal hash, identity and mandatory flags. Machine-rule acceptance leaves all human-verdict fields pending. The data author, decision authority and database executor remain separately attributable.
 
-The prospective rules are limited to removal of an exactly empty mathematicalRelations structure without any variable use, and addition of an already unique Chinese reference name from the exact public Flow version while retaining the existing English evidence. Console owns the executable predicates. Its current contract must exclude Worldsteel and affected references, models, frozen results, other owners' drafts and every state-20 record. It must preserve amounts, directions, units, references, versions, state and ownership. The existing controlled-write setting, triggers, per-row audit, locks, source closure and independent readback remain applicable. The complete transaction allows at most 25 target entities.
+Console owns the executable predicates. Its current contract must exclude Worldsteel and affected references, models, frozen results, other owners' drafts and every state-20 record. It must preserve amounts, directions, units, references, versions, state and ownership. The existing controlled-write setting, triggers, per-row audit, locks, source closure and independent readback remain applicable. The complete transaction allows at most 25 target entities.
 
 A replay key binds command, principal registration, batch and decision to the exact target, evidence and before/after digests. Lock that key and all source and target rows in a deterministic order. An exact completed replay returns the original receipt only after independent current-content verification. Different evidence or target data under the same key refuses the whole transaction. A missing response requires readback before any retry.
 
 Compensation is a new audited action with its own current authority and `compensates_audit_id`. It may restore a preimage only when the same target still equals the original apply postimage. It retains the original apply record. Intervening content, identity or authority changes stop compensation. Never delete audit events to represent rollback. A database transaction that fails before commit leaves neither a target change nor an inserted audit row. Identity-sequence gaps can remain.
+
+## Process metadata rules
+
+The existing rules remove an exactly empty mathematicalRelations structure without variable use or add a missing Chinese reference name from an exact public Flow version while preserving the existing English. The missing-language rule requires the complete English name and a unique Chinese name. It cannot replace a populated label.
+
+The separate prospective rule `complete_bilingual_flow_qualifiers_v1` permits only the addition of omitted suffixes to an existing bilingual pair on an independent, quality-verified public Process. It requires a new grant and decision for this rule under the registered database-principal path. Preserve every prior receipt, including any withdrawal. Reject a withdrawn or disputed source, any active review or release binding, and any uncertainty about the support graph or exclusions.
+
+1. Bind the Process UUID and version, unique exchange internal ID and array position, reference UUID and version, original localized entries in order, and source and target document digests in the evidence covered by the action. Every selected exchange must have exactly one English and one Chinese entry. No other languages or missing entries are eligible.
+2. Require one exact public Flow revision with complete, unambiguous bilingual evidence. Use the SDK `tidas.process-flow-reference-name.v1` profile on `flowInformation.dataSetInformation.name`. It composes `baseName`, `treatmentStandardsRoutes`, `mixAndLocationTypes` and the name's `flowProperties` in order. The dataset's separate property, quantity and unit records provide no name segments.
+3. Each original text must already equal its own canonical basic name byte for byte. Both full names must extend these unchanged prefixes with a semicolon, a space and a nonempty suffix. Keep the stored prefixes, positions, language order, keys and all unrelated values intact. Reject a partial translation, duplicate, alternate wording, normalization-only match or length violation. No fallback across versions, synonyms or languages.
+4. Replay the exact set of selected exchanges. Require a complete successful full-document validation, including every exchange against its exact Flow, both schema profiles and separate authoritative verification of any references omitted by the offline validator. An unresolved reference, truncated report without complete evidence or unrelated validation failure blocks the action. Verify derived data and reversal independently. Matching strings alone do not establish scientific correctness.
+
+| Example | Disposition |
+| --- | --- |
+| Both entries equal the exact basic names. The verified full names append corresponding treatment qualifiers. All other checks pass. | Eligible for a new scoped qualifier decision. |
+| Only English exists or one language already contains a qualifier. | Reject this rule. Do not substitute a missing-language grant. |
+| A second reference is unresolved, the commissioner is missing or the source has a disputed translation. | Hold the Process even when the selected names would pass. |
+| The original apply completed and a later edit changed one field. | Reject compensation against the stale postimage. Preserve both events. |
 
 ## Public catalog safety
 

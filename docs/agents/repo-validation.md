@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: b652b3852cd0b232c7e52f414f66a16056a36904
-lastReviewedNote: "Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
+lastReviewedCommit: 8df2fd427f71c6b58bb558298c8f2605c798d8da
+lastReviewedNote: "Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2498,3 +2498,5 @@ Run `supabase/tests/20261112_final_result_publication_history.sql` after applyin
 ## Console maintenance audit identity
 
 Run `supabase test db supabase/tests/20261214_console_maintenance_audit.sql` against the task-owned local test database. The [maintenance contract](console-maintenance-audit-contract.md) defines the three command names and their typed principal attribution. The rollback suite uses temporary reference routines and synthetic values to verify UUID generation, actual session/effective role binding, explicit null Auth, registration collision and drift refusal, human-command query isolation, exact replay, compensation and atomic zero-write failure. Cross-check the external Console producer separately before adoption. No persistent function, role, permission or migration is installed by this proof.
+
+For `complete_bilingual_flow_qualifiers_v1`, require before-and-after validation reports for the entire Process. Cross-check selected paths, exact public Flow versions, preserved prefixes in both languages and every unchanged exchange. Exercise the refusal cases in the [rule contract](console-maintenance-audit-contract.md#process-metadata-rules), including a separate invalid field outside the selected exchanges. The audit SQL tests cover attribution and transaction behavior. The external Console producer must independently prove the rule, derivative checks and exact recovery before use.
