@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
-lastReviewedNote: "Database #1044 已将迁移 20261207150000_guard_cron_and_embeddings_fallback.sql（util.process_dataset_extraction_jobs 空队列守卫与 util.process_embeddings 的 edgeFunction 兜底）同步至 remote_schema.sql 与 schemas/util/functions/；database.types.ts 无变化。"
+lastReviewedAt: 2026-12-14
+lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
+lastReviewedNote: "Database #1046 更新内部更正关系、三个辅助函数、两处只读声明与原有查询接口的生成文件。对外签名保持不变。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

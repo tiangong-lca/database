@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
-lastReviewedNote: "Database #1044 在 scripts/_db_workflow.py 中增加了数据库 URL 密码脱敏（由 tests/test_db_workflow.py 覆盖），将 Study 测试辅助模块公共逻辑抽离至 scripts/_study_test_support.py，并移除了指向已退役 v1 投影的无效脚本 benchmark_portal_navigation_writes.py；公开命令行入口保持不变。"
+lastReviewedAt: 2026-12-14
+lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
+lastReviewedNote: "Database #1046 核对隔离环境的结构和类型生成步骤。命令和生成工具保持不变。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml

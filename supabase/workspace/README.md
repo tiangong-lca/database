@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
-lastReviewedNote: "Database #1044 mirrored migration 20261207150000_guard_cron_and_embeddings_fallback.sql (util.process_dataset_extraction_jobs empty-queue guard and util.process_embeddings edgeFunction coalesce fallback) into remote_schema.sql and schemas/util/functions/; database.types.ts is unchanged."
+lastReviewedAt: 2026-12-14
+lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
+lastReviewedNote: "Database #1046 reflects one private binding table, three private helpers, two read-only snapshot declarations and the existing API projection facades. No exposed signature changes."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

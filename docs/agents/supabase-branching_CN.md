@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
-lastReviewedNote: "Database #1044 已将认证邮件模板校验、tests/test_db_workflow.py、#1044 定时队列与嵌入兜底 pgTAP 测试以及经核验兼容当前 schema 的漏跑 pgTAP 套件接入 Dev 契约工作流，未变更分支绑定与部署策略。"
+lastReviewedAt: 2026-12-14
+lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
+lastReviewedNote: "Database #1046 在现有本地契约检查中加入结果更正测试。部署、预览环境及激活规则保持不变。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
