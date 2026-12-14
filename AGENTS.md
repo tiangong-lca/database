@@ -39,8 +39,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: b652b3852cd0b232c7e52f414f66a16056a36904
-lastReviewedNote: "Database #1048 records a separate maintenance command namespace. No change to existing command authority, schema, or release rules. Database #1046 adds a private correction relation for verified ordinary results and exercises the existing service projections in local CI. Repository ownership, branch targets, authorization and deployment rules are unchanged."
+lastReviewedCommit: 8df2fd427f71c6b58bb558298c8f2605c798d8da
+lastReviewedNote: "Database #1050 reviewed metadata repair evidence within the existing maintenance boundary. Identity, protected records, Portal invariants and deployment policy are unchanged. Database #1048 records a separate maintenance command namespace. No change to existing command authority, schema, or release rules. Database #1046 adds a private correction relation for verified ordinary results and exercises the existing service projections in local CI. Repository ownership, branch targets, authorization and deployment rules are unchanged."
 related:
   - .docpact/config.yaml
   - docs/agents/repo-validation.md
