@@ -23,8 +23,8 @@ checkPaths:
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
-lastReviewedNote: "Database #1052 uses only the existing local database job and leaves remote behavior unchanged. Database #1048 adds a local contract test. Preview, activation and Main delivery remain unchanged. Database #1046 exercises the result correction suite in the existing local-contract checks. No change to deployment, Preview or activation."
+lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
+lastReviewedNote: "Database #1054 uses normal Dev migration review and separate Main qualification. Database #1052 uses only the existing local database job and leaves remote behavior unchanged. Database #1048 adds a local contract test. Preview, activation and Main delivery remain unchanged. Database #1046 exercises the result correction suite in the existing local-contract checks. No change to deployment, Preview or activation."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

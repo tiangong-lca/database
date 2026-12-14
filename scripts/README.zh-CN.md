@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
-lastReviewedNote: "Database #1052 新增审核保护只读检查。 Database #1046 核对隔离环境的结构和类型生成步骤。命令和生成工具保持不变。"
+lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
+lastReviewedNote: "Database #1054 使用既有工作区生成器验证触发器定义。 Database #1052 新增审核保护只读检查。 Database #1046 核对隔离环境的结构和类型生成步骤。命令和生成工具保持不变。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml

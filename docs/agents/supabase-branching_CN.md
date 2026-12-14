@@ -23,8 +23,8 @@ checkPaths:
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
-lastReviewedNote: "Database #1052 仅在现有本地数据库任务中检查审核触发器，远程部署行为保持不变。 Database #1048 增加本地契约测试。预览、激活和主干交付流程保持不变。 Database #1046 在现有本地契约检查中加入结果更正测试。部署、预览环境及激活规则保持不变。"
+lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
+lastReviewedNote: "Database #1054 保留 Dev 迁移验收和独立的 Main 发布边界。 Database #1052 仅在现有本地数据库任务中检查审核触发器，远程部署行为保持不变。 Database #1048 增加本地契约测试。预览、激活和主干交付流程保持不变。 Database #1046 在现有本地契约检查中加入结果更正测试。部署、预览环境及激活规则保持不变。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
