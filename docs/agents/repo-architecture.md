@@ -30,9 +30,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-14
-lastReviewedCommit: b35e82890ad9caace0df1336996e0c678121e901
-lastReviewedNote: "Database #1056 Separates the source-bound draft quantity evidence from ordinary metadata receipts. Database #1054 includes ordered-only Process and Flow writes in projection coverage. Database #1052 reviewed ordinary-session review guard coverage. Database #1050 reviewed the three maintenance commands, actor separation and unchanged service readers. Database #1048 separates native database principal evidence from all existing user command meanings. Database #1046 documents the private retained-result binding and authenticated job and result resolution, admission, evidence retention and withdrawal."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
+lastReviewedNote: "Database #1058 Reviewed the closed correction relation and the distinction between default and effective reads. No schema changes. Database #1056 Separates the source-bound draft quantity evidence from ordinary metadata receipts. Database #1054 includes ordered-only Process and Flow writes in projection coverage. Database #1052 reviewed ordinary-session review guard coverage. Database #1050 reviewed the three maintenance commands, actor separation and unchanged service readers. Database #1048 separates native database principal evidence from all existing user command meanings. Database #1046 documents the private retained-result binding and authenticated job and result resolution, admission, evidence retention and withdrawal."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-14
-lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
-lastReviewedNote: "Database #1054 regenerated the eight Process and Flow trigger definitions from the isolated upgrade. Database #1052 confirms the generated definitions do not certify a live trigger mode. Database #1046 reflects one private binding table, three private helpers, two read-only snapshot declarations and the existing API projection facades. No exposed signature changes."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
+lastReviewedNote: "Database #1058 Catalog checks depend on the selected site and its role memberships. Generated relation definitions remain unchanged. Database #1054 regenerated the eight Process and Flow trigger definitions from the isolated upgrade. Database #1052 confirms the generated definitions do not certify a live trigger mode. Database #1046 reflects one private binding table, three private helpers, two read-only snapshot declarations and the existing API projection facades. No exposed signature changes."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

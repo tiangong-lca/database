@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-14
-lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
-lastReviewedNote: "Database #1054 使用既有工作区生成器验证触发器定义。 Database #1052 新增审核保护只读检查。 Database #1046 核对隔离环境的结构和类型生成步骤。命令和生成工具保持不变。"
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
+lastReviewedNote: "Database #1058 补充更正表读取检查与隔离验收。 Database #1054 使用既有工作区生成器验证触发器定义。 Database #1052 新增审核保护只读检查。 Database #1046 核对隔离环境的结构和类型生成步骤。命令和生成工具保持不变。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -82,6 +82,22 @@ Database #925 的 `portal-query-925-pg1711` 本地栈验证。两者要求精确
 本地迁移输出和审计 JSONL 文件应写入 `_artifacts/`，该目录已被 Git 忽略。
 
 ## 脚本列表
+
+### `check_correction_readers.sql`
+
+通过已有连接配置独立核对目标库，确认 Portal 处于 display 模式、实际建表角色、迁移
+`20261214070500` 的内容以及全部站点读取角色。提升前为每个额外角色分别打开新会话运行检查。
+在已迁移的隔离候选库以及另行获准的实际部署后，使用 `phase=after` 复查。
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v phase=before -v creator="$MIGRATION_CREATOR" -v reader="$SITE_READER" -f scripts/check_correction_readers.sql
+```
+
+两阶段均检查四个标准应用角色、指定角色及其可切换身份。前者按原迁移的撤权清单推算全局和私有模式的默认读取权限，
+后者检查实际表和列权限、所有者、行安全及策略。即使当前缺少模式访问或放行策略，意外的读取权限也会阻断。
+单独具有 BYPASSRLS 不等于具有 SELECT。检查不修改结果、授权或持久设置。
+通过仅适用于本次系统目录快照，不证明后续 DDL 安全、角色清单完整、函数或视图间接访问安全，也不产生操作许可。
+出现拒绝或变化时停止并遵循[验收步骤](../docs/agents/repo-validation.md#correction-reader-verification)。
 
 ### `check_review_content_guards.sql`
 
