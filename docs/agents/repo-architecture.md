@@ -31,8 +31,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: b652b3852cd0b232c7e52f414f66a16056a36904
-lastReviewedNote: "Database #1048 separates native database principal evidence from all existing user command meanings. Database #1046 documents the private retained-result binding and authenticated job and result resolution, admission, evidence retention and withdrawal."
+lastReviewedCommit: 8df2fd427f71c6b58bb558298c8f2605c798d8da
+lastReviewedNote: "Database #1050 reviewed the three maintenance commands, actor separation and unchanged service readers. Database #1048 separates native database principal evidence from all existing user command meanings. Database #1046 documents the private retained-result binding and authenticated job and result resolution, admission, evidence retention and withdrawal."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -326,7 +326,7 @@ whether it remains current. Reverting settings requires another new revision;
 replaying historical admission never revives stale readiness. No target is seeded
 by the migration. These two private RLS relations have closed raw ACLs; immutable
 revision history records service admission and reason without fabricating an
-actor in the human command audit log. The separate [Console maintenance audit contract](console-maintenance-audit-contract.md) defines three explicitly typed database-principal commands. That narrow namespace leaves these Final Result service records and all original actor command meanings intact.
+actor in the human command audit log. The separate [Console maintenance audit contract](console-maintenance-audit-contract.md) defines three explicitly typed database-principal commands. That narrow namespace leaves these Final Result service records and all original actor command meanings intact. Individual metadata repairs are distinguished by the action’s bound `rule_id` and evidence within the existing command namespace.
 
 `qry_final_result_release_probe_page_v2` and `qry_final_result_release_probe_v2`
 are manager-only `EDGE-REL-01` APIs. They require an exact unpublished v2 plan,
