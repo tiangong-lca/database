@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
-lastReviewedNote: "Database #1046 核对隔离环境的结构和类型生成步骤。命令和生成工具保持不变。"
+lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
+lastReviewedNote: "Database #1052 新增审核保护只读检查。 Database #1046 核对隔离环境的结构和类型生成步骤。命令和生成工具保持不变。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -82,6 +82,11 @@ Database #925 的 `portal-query-925-pg1711` 本地栈验证。两者要求精确
 本地迁移输出和审计 JSONL 文件应写入 `_artifacts/`，该目录已被 Git 忽略。
 
 ## 脚本列表
+
+### `check_review_content_guards.sql`
+
+通过既有凭据配置选定目标库，在新会话运行 `psql -X -v ON_ERROR_STOP=1 -f scripts/check_review_content_guards.sql`。
+脚本仅在只读事务中检查系统目录，随后回滚，不读取数据集正文。通过条件包括普通会话、七表逐行更新前触发、无列或条件限制，以及绑定到已核对的函数。失败时记录表名及偏差原因，另行核查。脚本不调整触发器、权限或 Portal 配置。
 
 ### Study P4 高级分析与 V5 报告
 

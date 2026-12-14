@@ -49,9 +49,13 @@ select is(
     )
       and tgname = 'review_dataset_content_guard_v1'
       and not tgisinternal
+      and tgenabled = 'O'
+      and tgtype = 19 and tgnargs = 0
+      and tgattr = ''::int2vector and tgqual is null
+      and tgfoid = 'private.review_dataset_content_guard_v1()'::regprocedure
   ),
   7,
-  'all seven dataset tables retain the review content guard trigger'
+  'all seven tables run the review guard before every ordinary row update'
 );
 
 select is(

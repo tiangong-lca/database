@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
-lastReviewedNote: "Database #1046 更新内部更正关系、三个辅助函数、两处只读声明与原有查询接口的生成文件。对外签名保持不变。"
+lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
+lastReviewedNote: "Database #1052 确认生成定义不能证明线上触发器的启用模式。 Database #1046 更新内部更正关系、三个辅助函数、两处只读声明与原有查询接口的生成文件。对外签名保持不变。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
