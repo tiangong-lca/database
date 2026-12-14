@@ -1,8 +1,8 @@
 version: 1
 layout: repo
 lastReviewedAt: "2026-12-14"
-lastReviewedCommit: "8df2fd427f71c6b58bb558298c8f2605c798d8da"
-lastReviewedNote: "Database #1050 confirmed coverage by the existing maintenance and bootstrap rules. No routing changes. Database #1048 routes the maintenance audit contract and its isolated database tests. Database #1046 routes the private result correction migration, projection tests, CI and generated views through the existing schema and tooling rules. No ownership or rule changes."
+lastReviewedCommit: "dcc712003fc9cce30fb45f386ac28ba65eaf46f3"
+lastReviewedNote: "Database #1052 reviewed script and local CI coverage under existing rules. Database #1050 confirmed coverage by the existing maintenance and bootstrap rules. No routing changes. Database #1048 routes the maintenance audit contract and its isolated database tests. Database #1046 routes the private result correction migration, projection tests, CI and generated views through the existing schema and tooling rules. No ownership or rule changes."
 
 # Keep deterministic governance facts here.
 # AGENTS.md remains the repo contract entrypoint.

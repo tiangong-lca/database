@@ -31,8 +31,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: 8df2fd427f71c6b58bb558298c8f2605c798d8da
-lastReviewedNote: "Database #1050 reviewed the three maintenance commands, actor separation and unchanged service readers. Database #1048 separates native database principal evidence from all existing user command meanings. Database #1046 documents the private retained-result binding and authenticated job and result resolution, admission, evidence retention and withdrawal."
+lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
+lastReviewedNote: "Database #1052 reviewed ordinary-session review guard coverage. Database #1050 reviewed the three maintenance commands, actor separation and unchanged service readers. Database #1048 separates native database principal evidence from all existing user command meanings. Database #1046 documents the private retained-result binding and authenticated job and result resolution, admission, evidence retention and withdrawal."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -64,6 +64,8 @@ updates only targets below state 100; approved/commercial references must not
 receive timestamp-only writes that fan out through catalog/search triggers.
 Collection, exact ownership/version checks, draft freezing and Root/Reference
 Review semantics remain unchanged.
+
+The seven dataset tables rely on `private.review_dataset_content_guard_v1()` for ordinary updates to records under review or already approved. A trigger can retain its name and body while its firing mode changes. Use the [read-only installation check](../../scripts/README.md#check_review_content_guardssql) to verify the live binding independently of migration history.
 
 When a Review Admin rejects a Root or Reference Review,
 `api.cmd_review_finalize_reject` locks the open reviews for that dataset table,

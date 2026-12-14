@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: 8df2fd427f71c6b58bb558298c8f2605c798d8da
-lastReviewedNote: "Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
+lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
+lastReviewedNote: "Database #1052 specifies live guard drift checks and isolated regression conditions. Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2500,3 +2500,9 @@ Run `supabase/tests/20261112_final_result_publication_history.sql` after applyin
 Run `supabase test db supabase/tests/20261214_console_maintenance_audit.sql` against the task-owned local test database. The [maintenance contract](console-maintenance-audit-contract.md) defines the three command names and their typed principal attribution. The rollback suite uses temporary reference routines and synthetic values to verify UUID generation, actual session/effective role binding, explicit null Auth, registration collision and drift refusal, human-command query isolation, exact replay, compensation and atomic zero-write failure. Cross-check the external Console producer separately before adoption. No persistent function, role, permission or migration is installed by this proof.
 
 For `complete_bilingual_flow_qualifiers_v1`, require before-and-after validation reports for the entire Process. Cross-check selected paths, exact public Flow versions, preserved prefixes in both languages and every unchanged exchange. Exercise the refusal cases in the [rule contract](console-maintenance-audit-contract.md#process-metadata-rules), including a separate invalid field outside the selected exchanges. The audit SQL tests cover attribution and transaction behavior. The external Console producer must independently prove the rule, derivative checks and exact recovery before use.
+
+## Dataset review guard verification
+
+The local database CI job runs `scripts/check_review_content_guards.sql` after migration replay. Use the [same read-only probe](../../scripts/README.md#check_review_content_guardssql) to assess an existing installation. The operator check pins the reviewed function body from `20260810210000_search_text_array_and_review_guard.sql`. Review its digest alongside any intentional change to that body.
+
+On an isolated database, run `supabase test db supabase/tests/20260810_search_text_array_and_review_guard.sql` to exercise protected states and derivative updates. Verify refusal with an unchanged trigger count in replica-only mode and after a condition, a column restriction, or a different function is substituted. Restore the fixture and verify the original Portal assertion and all seven bindings. Keep fixture mutations out of hosted diagnosis.

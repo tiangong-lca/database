@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
-lastReviewedNote: "Database #1046 reflects one private binding table, three private helpers, two read-only snapshot declarations and the existing API projection facades. No exposed signature changes."
+lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
+lastReviewedNote: "Database #1052 confirms the generated definitions do not certify a live trigger mode. Database #1046 reflects one private binding table, three private helpers, two read-only snapshot declarations and the existing API projection facades. No exposed signature changes."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

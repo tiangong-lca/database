@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
-lastReviewedNote: "Database #1046 reviewed the isolated schema and Data API type refresh instructions. CLI and generation tools are unchanged."
+lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
+lastReviewedNote: "Database #1052 adds a read-only review guard probe. Database #1046 reviewed the isolated schema and Data API type refresh instructions. CLI and generation tools are unchanged."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -95,6 +95,10 @@ Those runners should keep their own `README.md` with dry-run, apply, and validat
 Local migration outputs and audit JSONL files should be written under `_artifacts/`, which is intentionally ignored by Git.
 
 ## Script List
+
+### `check_review_content_guards.sql`
+
+Run `psql -X -v ON_ERROR_STOP=1 -f scripts/check_review_content_guards.sql` in a fresh session with the intended database selected through the existing credential profile. The script opens a read-only transaction, inspects catalogs and rolls back. It reads no dataset rows. Only the ordinary session and expected seven unrestricted row-level BEFORE UPDATE triggers, bound to the reviewed function, pass. A failed check identifies the relation and reason. Preserve the output and investigate drift separately. The script changes no guard, permission or Portal setting.
 
 ### `test_search_request_identity_http.py`
 

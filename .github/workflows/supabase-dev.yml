@@ -211,11 +211,14 @@ jobs:
           supabase test db supabase/tests/20260810_issue_455_mutable_export_terminal_refresh.sql
           supabase test db supabase/tests/20260910_selected_export_refresh.sql
 
-      - name: Verify concurrent review rejections
+      - name: Verify review guard bindings and concurrent rejections
         if: needs.pr-scope.outputs.run_db_checks == 'true'
         env:
           PGPASSWORD: postgres
         run: |
+          psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -f scripts/check_review_content_guards.sql
+          supabase test db supabase/tests/20260810_search_text_array_and_review_guard.sql
           psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v fixture_port=55322 \
             -f supabase/tests/regression/20261127_review_reject_concurrency.sql
 
