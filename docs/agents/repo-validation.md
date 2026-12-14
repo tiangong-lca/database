@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
-lastReviewedNote: "Database #1052 specifies live guard drift checks and isolated regression conditions. Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
+lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
+lastReviewedNote: "Database #1054 adds rollback coverage for full projection trigger chains. Database #1052 specifies live guard drift checks and isolated regression conditions. Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2506,3 +2506,9 @@ For `complete_bilingual_flow_qualifiers_v1`, require before-and-after validation
 The local database CI job runs `scripts/check_review_content_guards.sql` after migration replay. Use the [same read-only probe](../../scripts/README.md#check_review_content_guardssql) to assess an existing installation. The operator check verifies the definer and function-local settings and pins the reviewed function body from `20260810210000_search_text_array_and_review_guard.sql`. Review its digest alongside any intentional change to that body.
 
 On an isolated database, run `supabase test db supabase/tests/20260810_search_text_array_and_review_guard.sql` to exercise protected states and derivative updates. Verify refusal with an unchanged trigger count in replica-only mode and after a condition, a column restriction, an extra function-local setting, or a different function is substituted. Restore the fixture and verify the original Portal assertion and all seven bindings. Keep fixture mutations out of hosted diagnosis.
+
+## Ordered projection event verification
+
+Run `supabase test db supabase/tests/20261214_ordered_projection_events.sql` on a disposable migrated database. The tests keep the actual source and review triggers active. Exercise ordered-only and dual-column updates, public and hidden versions, missing vectors, genuine type filtering, lookup by the previous type, same-time writes, exact-version cleanup and transaction-coalesced notifications. The isolated reader permission and synthetic capture settings roll back. Do not run this test on a hosted database.
+
+For populated upgrades, compare ordinary and display modes and retain the actual trigger definitions, migration-role memberships and routine privileges. Prove that a mismatched predecessor or an unexpected Portal identity aborts the transaction. Compare stored card and document content with each writer's own generation. A stale timestamp alone cannot establish incorrect search results.

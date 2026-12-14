@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: dcc712003fc9cce30fb45f386ac28ba65eaf46f3
-lastReviewedNote: "Database #1052 adds a read-only review guard probe. Database #1046 reviewed the isolated schema and Data API type refresh instructions. CLI and generation tools are unchanged."
+lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
+lastReviewedNote: "Database #1054 reviewed trigger rendering with the existing workspace generator. Database #1052 adds a read-only review guard probe. Database #1046 reviewed the isolated schema and Data API type refresh instructions. CLI and generation tools are unchanged."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
