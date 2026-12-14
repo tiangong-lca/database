@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-14
-lastReviewedCommit: cefa7768fd03e502410bb09af7198f3d9b5f90d7
-lastReviewedNote: "Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
+lastReviewedCommit: b652b3852cd0b232c7e52f414f66a16056a36904
+lastReviewedNote: "Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2494,3 +2494,7 @@ Run `supabase test db supabase/tests/20261112_current_final_result_publication.s
 ### Result library history and default downloads
 
 Run `supabase/tests/20261112_final_result_publication_history.sql` after applying the history migration. The rollback-only synthetic fixture verifies omitted-current resolution, exact historical downloads, no-current/no-fallback behavior, keyset ordering and cursor bounds, withdrawn exclusion before pagination and denied downloads, manager-only historical withdrawal and immutable terminal state. Retain publication-package, activation/readback and exact API-closure regressions. CI includes this suite; local proof does not authorize hosted publication or withdrawal.
+
+## Console maintenance audit identity
+
+Run `supabase test db supabase/tests/20261214_console_maintenance_audit.sql` against the task-owned local test database. The [maintenance contract](console-maintenance-audit-contract.md) defines the three command names and their typed principal attribution. The rollback suite uses temporary reference routines and synthetic values to verify UUID generation, actual session/effective role binding, explicit null Auth, registration collision and drift refusal, human-command query isolation, exact replay, compensation and atomic zero-write failure. Cross-check the external Console producer separately before adoption. No persistent function, role, permission or migration is installed by this proof.
