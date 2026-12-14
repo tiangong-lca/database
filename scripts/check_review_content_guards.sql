@@ -29,7 +29,13 @@ begin
           or t.tgattr <> ''::int2vector or t.tgqual is not null then 'definition'
         when n.nspname is distinct from 'private' or p.proname is distinct from 'review_dataset_content_guard_v1'
           or p.pronargs <> 0 or not p.prosecdef or p.prorettype <> 'trigger'::regtype
+          or pg_get_userbyid(p.proowner) is distinct from 'postgres'
+          or p.prolang <> (select oid from pg_language where lanname = 'plpgsql')
+          or p.provolatile <> 'v' or p.proisstrict
           then 'function'
+        -- A function-local override can change the guard's behavior without
+        -- changing the session defaults or a single byte of the function body.
+        when p.proconfig is distinct from array['search_path=""'] then 'settings'
         -- Reviewed migration body, independent of the function OID in each database.
         when encode(sha256(convert_to(replace(p.prosrc, E'\r\n', E'\n'), 'UTF8')), 'hex')
           is distinct from '1dd229d5fa6792c74de2c0309bc9eaf9dbbe82e40b3e789aeba38f1edfba2b66'
