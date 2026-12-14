@@ -1,6 +1,7 @@
 -- Database #1054. The BEFORE mirror updates NEW.json and NEW.modified_at,
 -- but UPDATE OF matches the statement's target list. Keep one firing per writer.
--- No data refresh, change of rollout mode or change of privileges.
+-- No data refresh or rollout switch. Temporary ownership access is removed
+-- in the same transaction, with no persistent privilege changes.
 begin;
 set local search_path = '';
 set local lock_timeout = '3s';
