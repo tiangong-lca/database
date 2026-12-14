@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-14
-lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
-lastReviewedNote: "Database #1054 从隔离库的迁移结果重新生成八个过程和流触发器定义。 Database #1052 确认生成定义不能证明线上触发器的启用模式。 Database #1046 更新内部更正关系、三个辅助函数、两处只读声明与原有查询接口的生成文件。对外签名保持不变。"
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
+lastReviewedNote: "Database #1058 更正表读取检查依赖实际站点和角色成员关系，生成的关系定义未变。 Database #1054 从隔离库的迁移结果重新生成八个过程和流触发器定义。 Database #1052 确认生成定义不能证明线上触发器的启用模式。 Database #1046 更新内部更正关系、三个辅助函数、两处只读声明与原有查询接口的生成文件。对外签名保持不变。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

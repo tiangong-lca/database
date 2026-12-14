@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-14
-lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
-lastReviewedNote: "Database #1054 reviewed trigger rendering with the existing workspace generator. Database #1052 adds a read-only review guard probe. Database #1046 reviewed the isolated schema and Data API type refresh instructions. CLI and generation tools are unchanged."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
+lastReviewedNote: "Database #1058 documents the scoped correction reader probe and isolated checks. Database #1054 reviewed trigger rendering with the existing workspace generator. Database #1052 adds a read-only review guard probe. Database #1046 reviewed the isolated schema and Data API type refresh instructions. CLI and generation tools are unchanged."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -95,6 +95,26 @@ Those runners should keep their own `README.md` with dry-run, apply, and validat
 Local migration outputs and audit JSONL files should be written under `_artifacts/`, which is intentionally ignored by Git.
 
 ## Script List
+
+### `check_correction_readers.sql`
+
+Use an existing connection profile for the independently identified database in display mode.
+Verify the actual migration creator, the exact `20261214070500` migration and the complete site reader inventory first.
+For each additional role run the check in a fresh session before promotion. Repeat with `phase=after`
+on the migrated isolated candidate and after any separately authorized rollout.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v phase=before -v creator="$MIGRATION_CREATOR" -v reader="$SITE_READER" -f scripts/check_correction_readers.sql
+```
+
+Both phases include the four standard application roles, the specified reader and their reachable roles.
+The first projects SELECT from global and private defaults after the reviewed revokes.
+The second checks actual table and column access, ownership, RLS and policies.
+Either refuses unexpected read privileges even without schema usage or an allowing policy.
+A role with BYPASSRLS alone need not have SELECT. No result data, grants or settings are changed.
+A pass covers this catalog snapshot only. It cannot establish future DDL safety, reader inventory
+completeness, mediated access through functions or views, or operational approval.
+Stop on refusal or drift and follow the [verification procedure](../docs/agents/repo-validation.md#correction-reader-verification).
 
 ### `check_review_content_guards.sql`
 

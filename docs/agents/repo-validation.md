@@ -32,9 +32,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-14
-lastReviewedCommit: b35e82890ad9caace0df1336996e0c678121e901
-lastReviewedNote: "Database #1056 Records rollback, negative and transport checks for BAFU draft length evidence. Database #1054 adds rollback coverage for full projection trigger chains. Database #1052 specifies live guard drift checks and isolated regression conditions. Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
+lastReviewedNote: "Database #1058 documents the scoped correction reader probe and isolated checks. Database #1056 Records rollback, negative and transport checks for BAFU draft length evidence. Database #1054 adds rollback coverage for full projection trigger chains. Database #1052 specifies live guard drift checks and isolated regression conditions. Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2502,6 +2502,21 @@ Run `supabase test db supabase/tests/20261214_console_maintenance_audit.sql` aga
 For `complete_bilingual_flow_qualifiers_v1`, require before-and-after validation reports for the entire Process. Cross-check selected paths, exact public Flow versions, preserved prefixes in both languages and every unchanged exchange. Exercise the refusal cases in the [rule contract](console-maintenance-audit-contract.md#process-metadata-rules), including a separate invalid field outside the selected exchanges. The audit SQL tests cover attribution and transaction behavior. The external Console producer must independently prove the rule, derivative checks and exact recovery before use.
 
 For [BAFU owner-draft length corrections](console-maintenance-audit-contract.md#bafu-owner-draft-length-correction), run the same rollback suite. Verify native attribution, the unit transition, source and record digests, the permitted fields and unchanged owner and state. Distinguish an idempotent retry from applying the scale twice. Require compensation to name and reverse one prior apply. Review the actual Console producer and independent Dev readback separately. Temporary database fixtures cannot establish a source archive’s authenticity or a deployment’s operating authority.
+
+## Correction reader verification
+
+Use the [read-only probe](../../scripts/README.md#check_correction_readerssql) for the closed correction
+relation before promoting `20261214070500`. Bind the creator, actual target, reviewed revision, role inventory,
+phase and observation time to the protected receipt. Repeat if any binding or catalog fact changes.
+A refusal, unresolved consumer or unverified deployment identity blocks qualification. Review the actual role
+paths independently. Do not automatically grant or revoke privileges or refresh the Portal manifest.
+
+Run `python3 -B scripts/test_correction_readers.py --local-container "$CONTAINER_ID"` only on an owned,
+empty PostgreSQL 17 predecessor in display mode. Use the full ID of a disposable-test container with tmpfs data
+and an exclusive internal network. The regression runs the actual catalog block, synthetic NOLOGIN roles and
+the pinned table creation prefix inside a rolled-back transaction. Verify the fresh-session wrapper against the
+predecessor and after the full migration separately. Include a negative control with an unavailable rollout,
+compare Portal identity and ACLs before and after, and release the disposable resources.
 
 ## Dataset review guard verification
 
