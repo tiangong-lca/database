@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 2023befcc9cf731dedc621771c29ac639566b70b
-lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Existing deployments retain their applied versions and only the correction migration is pending on the qualified Main baseline."
+lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2350,6 +2350,15 @@ Also apply the migration to a populated canonical-base fixture with an existing 
 
 
 ## Search projection catalog compatibility
+
+The scanner and export upgrade jobs use their original canonical SQL in private
+temporary project directories. `scripts/verify_upgrade_prefix.py` compares the
+complete migration inventories and blob identities. It permits only the
+byte-pinned search guard revision in the checkout, and writes the original
+Git blob to each test prefix. Ordinary resets and hosted migrations use the
+checkout. Run `python3 -B scripts/test_verify_upgrade_prefix.py` to check both
+prefixes, the original bytes and rejection of other revisions.
+
 
 Run `scripts/test_search_text_array_upgrade.sh` on an isolated local stack.
 The user-option fixture on the last table must stop conversion before any

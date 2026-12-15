@@ -28,8 +28,9 @@ if [[ "$docker_endpoint" != unix://* ]]; then
 fi
 
 fixture="$(mktemp "$repo_root/supabase/tests/upgrade/calculation-export-upgrade-XXXXXX.sql")"
-trap 'rm -f "$fixture"' EXIT
-python3 scripts/render_calculation_export_upgrade.py "$fixture"
-supabase db reset --local --version 20261014081710 --no-seed
+canonical="$(mktemp -d)"
+trap 'rm -f "$fixture"; rm -rf -- "$canonical"' EXIT
+python3 -B scripts/render_calculation_export_upgrade.py "$fixture" "$canonical"
+supabase db reset --local --version 20261014081710 --no-seed --workdir "$canonical"
 supabase test db "$fixture"
 supabase migration up --local

@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 2023befcc9cf731dedc621771c29ac639566b70b
-lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Existing deployments retain their applied versions and only the correction migration is pending on the qualified Main baseline."
+lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -319,6 +319,12 @@ python3 scripts/test_check_auth_email_templates.py
 ```
 
 ### `test_scope_closure_scanner_upgrade.sh`
+
+Both the scanner and export upgrade fixtures use `verify_upgrade_prefix.py`.
+The helper verifies the migration inventory and each historical Git blob.
+Only the pinned PostgreSQL column-marker compatibility change is recognized.
+The isolated reset always receives the original SQL in a new temporary directory.
+Run `python3 -B scripts/test_verify_upgrade_prefix.py` for offline checks.
 
 The existing CI local-contract job invokes this helper with
 `SCOPE_CLOSURE_UPGRADE_ALLOW_RESET=isolated`. It also requires a matching GitHub-hosted

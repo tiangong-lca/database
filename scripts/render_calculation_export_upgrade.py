@@ -2,17 +2,14 @@
 """Render a rollback-only populated upgrade fixture from the exact migration SQL."""
 import hashlib
 from pathlib import Path
-import subprocess
 import sys
+
+from verify_upgrade_prefix import verify_prefix
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "f7c0b829dcf41b7b80b903f91fe13773ac2119df"
 BASE_VERSION = "20261014081710"
-paths = set(subprocess.check_output(["git", "ls-tree", "-r", "--name-only", BASE, "--", "supabase/migrations"], cwd=ROOT, text=True).splitlines())
-prefix = {str(path.relative_to(ROOT)) for path in (ROOT / "supabase/migrations").glob("*.sql") if path.name.split("_", 1)[0] <= BASE_VERSION}
-changed = subprocess.check_output(["git", "diff", "--name-only", BASE, "--", "supabase/migrations"], cwd=ROOT, text=True).splitlines()
-if paths != prefix or any(path in paths for path in changed):
-    raise SystemExit("Migration prefix does not reproduce the canonical base")
+verify_prefix(BASE, BASE_VERSION, Path(sys.argv[2]) if len(sys.argv) == 3 else None)
 source = (ROOT / "supabase/tests/20261016_calculation_exports.sql").read_text()
 marker = "grant execute on function pg_temp.semantic_downloads() to authenticated;"
 if source.count(marker) != 1:

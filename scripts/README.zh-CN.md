@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 2023befcc9cf731dedc621771c29ac639566b70b
-lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Existing deployments retain their applied versions and only the correction migration is pending on the qualified Main baseline."
+lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -300,6 +300,10 @@ python3 scripts/test_check_auth_email_templates.py
 ```
 
 ### `test_scope_closure_scanner_upgrade.sh`
+
+扫描器和计算导出的升级验证都通过 `verify_upgrade_prefix.py` 核对全部迁移清单和历史 Git 对象。
+仅允许已固定摘要的 PostgreSQL 列版本标记兼容改动。隔离重建始终在新建的临时目录使用原版 SQL。
+运行 `python3 -B scripts/test_verify_upgrade_prefix.py` 可离线验证这两组基线。
 
 现有 CI local-contract job 以 `SCOPE_CLOSURE_UPGRADE_ALLOW_RESET=isolated` 调用；
 脚本还要求匹配的 GitHub 托管工作目录及本地 Unix Docker context，普通本地 checkout、
