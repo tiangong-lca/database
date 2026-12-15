@@ -2,7 +2,7 @@ version: 1
 layout: repo
 lastReviewedAt: "2026-12-15"
 lastReviewedCommit: "e377cae1cce39e355d3b20fc8d10f3d4d4494cab"
-lastReviewedNote: "Database #1062 reconciles the clean replay guard and both historical prefix checks from Main. Dev retains its migration inventory, projection order, cron behavior and access boundaries."
+lastReviewedNote: "Database #1062 reconciles Main replay guards and isolation of historical artifacts. The Dev-only versions and release boundaries are preserved."
 
 # Keep deterministic governance facts here.
 # AGENTS.md remains the repo contract entrypoint.

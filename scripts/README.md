@@ -22,7 +22,7 @@ checkPaths:
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
 lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
-lastReviewedNote: "Database #1062 reconciles the clean replay guard and both historical prefix checks from Main. Dev retains its migration inventory, projection order, cron behavior and access boundaries."
+lastReviewedNote: "Database #1062 reconciles Main replay guards and isolation of historical artifacts. The Dev-only versions and release boundaries are preserved."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml

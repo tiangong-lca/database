@@ -268,7 +268,8 @@ select is(
   -- Database #807 adds 12 display executor SELECT policies; legacy inventory remains included.
   -- Database #879 adds one closed internal Candidate-member SELECT policy for ZIP authorization.
   -- Database #895 adds one restrictive raw Study artifact Storage policy.
-  122::bigint,
+  -- Database #1063 adds one restrictive Storage policy for reserved historical objects.
+  123::bigint,
   'All RLS guards remain present after six authenticated example companions merge into their same-role SELECT policies; Contacts, OAuth, navigation and restrictive Result guards remain separate; the five unused custom ZIP Storage guards are retired'
 );
 

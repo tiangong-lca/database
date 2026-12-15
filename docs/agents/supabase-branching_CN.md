@@ -24,7 +24,7 @@ checkPaths:
   - .env.supabase.main.local.example
 lastReviewedAt: 2026-12-15
 lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
-lastReviewedNote: "Database #1062 合入主干的全新重放保护及两组历史升级验证，保留 Dev 独有的迁移、投影、定时任务及权限边界。"
+lastReviewedNote: "Database #1062 同步主干的历史更正隔离、重放保护及两组升级验证，保留 Dev 专属版本及发布边界。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
