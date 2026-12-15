@@ -49,7 +49,13 @@ def verify_prefix(base: str, version: str, destination: Path | None = None) -> N
         target = destination / "supabase/migrations"
         target.mkdir(parents=True)
         # Retain the running isolated project's ID, ports and local settings.
-        (target.parent / "config.toml").write_bytes((ROOT / "supabase/config.toml").read_bytes())
+        for relative in ("supabase/config.toml", "supabase/templates/recovery.html"):
+            source = ROOT / relative
+            if source.is_symlink() or not source.is_file():
+                raise ValueError(f"Expected a regular Supabase project input {relative}")
+            copy = destination / relative
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(source.read_bytes())
 
     for name, oid in archived.items():
         path = directory / name

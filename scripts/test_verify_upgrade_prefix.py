@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
 
 from verify_upgrade_prefix import ROOT, SEARCH, source_bytes, verify_prefix
@@ -24,6 +25,15 @@ class UpgradePrefixTests(unittest.TestCase):
                 self.assertEqual((ROOT / path).read_bytes(), current)
                 self.assertEqual((target / "supabase/config.toml").read_bytes(),
                                  (ROOT / "supabase/config.toml").read_bytes())
+                config = tomllib.loads((target / "supabase/config.toml").read_text())
+                templates = config["auth"]["email"]["template"]
+                self.assertIn("recovery", templates)
+                for item in templates.values():
+                    content = Path(item["content_path"])
+                    self.assertFalse(content.is_absolute())
+                    self.assertNotIn("..", content.parts)
+                    self.assertEqual((target / content).read_bytes(), (ROOT / content).read_bytes())
+                self.assertFalse((target / "supabase/seed.sql").exists())
                 self.assertFalse((target / "supabase/.temp").exists())
                 self.assertEqual(source_bytes(SEARCH, expected, expected), expected)
                 for name, candidate, old in [
