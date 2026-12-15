@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 修复了 scripts/data_migrations/tidas_schema_202606/runner.py 的逐批顶层事务提交与提交后审计记账逻辑，并在 tests/data_migrations/test_tidas_schema_202606.py 补充单元测试；脚本入口与命令行用法保持不变。"
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 20ed4e9bbbeb9a4908d74ba9c0328d9521392704
+lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -82,6 +82,22 @@ Database #925 的 `portal-query-925-pg1711` 本地栈验证。两者要求精确
 本地迁移输出和审计 JSONL 文件应写入 `_artifacts/`，该目录已被 Git 忽略。
 
 ## 脚本列表
+
+### `check_correction_readers.sql`
+
+通过已有连接配置独立核对目标库，确认 Portal 处于 display 模式、实际建表角色、迁移
+`20261214070500` 的内容以及全部站点读取角色。提升前为每个额外角色分别打开新会话运行检查。
+在已迁移的隔离候选库以及另行获准的实际部署后，使用 `phase=after` 复查。
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v phase=before -v creator="$MIGRATION_CREATOR" -v reader="$SITE_READER" -f scripts/check_correction_readers.sql
+```
+
+两阶段均检查四个标准应用角色、指定角色及其可切换身份。前者按原迁移的撤权清单推算全局和私有模式的默认读取权限，
+后者检查实际表和列权限、所有者、行安全及策略。即使当前缺少模式访问或放行策略，意外的读取权限也会阻断。
+单独具有 BYPASSRLS 不等于具有 SELECT。检查不修改结果、授权或持久设置。
+通过仅适用于本次系统目录快照，不证明后续 DDL 安全、角色清单完整、函数或视图间接访问安全，也不产生操作许可。
+出现拒绝或变化时停止并遵循[验收步骤](../docs/agents/repo-validation.md#correction-reader-verification)。
 
 ### Study P4 高级分析与 V5 报告
 

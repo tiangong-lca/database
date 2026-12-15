@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 fixed per-batch top-level transaction commit and post-commit audit logging in scripts/data_migrations/tidas_schema_202606/runner.py with unit tests in tests/data_migrations/test_tidas_schema_202606.py; script entrypoints and CLI usage remain unchanged."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 20ed4e9bbbeb9a4908d74ba9c0328d9521392704
+lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -95,6 +95,26 @@ Those runners should keep their own `README.md` with dry-run, apply, and validat
 Local migration outputs and audit JSONL files should be written under `_artifacts/`, which is intentionally ignored by Git.
 
 ## Script List
+
+### `check_correction_readers.sql`
+
+Use an existing connection profile for the independently identified database in display mode.
+Verify the actual migration creator, the exact `20261214070500` migration and the complete site reader inventory first.
+For each additional role run the check in a fresh session before promotion. Repeat with `phase=after`
+on the migrated isolated candidate and after any separately authorized rollout.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v phase=before -v creator="$MIGRATION_CREATOR" -v reader="$SITE_READER" -f scripts/check_correction_readers.sql
+```
+
+Both phases include the four standard application roles, the specified reader and their reachable roles.
+The first projects SELECT from global and private defaults after the reviewed revokes.
+The second checks actual table and column access, ownership, RLS and policies.
+Either refuses unexpected read privileges even without schema usage or an allowing policy.
+A role with BYPASSRLS alone need not have SELECT. No result data, grants or settings are changed.
+A pass covers this catalog snapshot only. It cannot establish future DDL safety, reader inventory
+completeness, mediated access through functions or views, or operational approval.
+Stop on refusal or drift and follow the [verification procedure](../docs/agents/repo-validation.md#correction-reader-verification).
 
 ### `test_search_request_identity_http.py`
 

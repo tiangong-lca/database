@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 wired the #1040 security/pagination pgTAP suite and TIDAS runner unit tests into the Dev contract workflow without changing branch bindings or deployment policy."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 20ed4e9bbbeb9a4908d74ba9c0328d9521392704
+lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

@@ -1,8 +1,8 @@
 version: 1
 layout: repo
-lastReviewedAt: "2026-12-07"
-lastReviewedCommit: "c8c5d182d1b4aa8932817b27fb066d7df44cba0b"
-lastReviewedNote: "Database #1040 hardened processes SELECT RLS (state_code = 20 gate), revoked non-SELECT privileges across all 9 public core tables, added dataset visibility and p_link validation to cmd_notification_send_validation_issue, bound policy_review_can_read to auth.uid(), bounded all 7 get_latest_*_versions RPCs with key-first pagination, and fixed TIDAS runner per-batch top-level transactions."
+lastReviewedAt: "2026-12-15"
+lastReviewedCommit: "20ed4e9bbbeb9a4908d74ba9c0328d9521392704"
+lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
 
 # Keep deterministic governance facts here.
 # AGENTS.md remains the repo contract entrypoint.

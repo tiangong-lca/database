@@ -30,9 +30,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 hardened processes SELECT RLS, revoked all non-SELECT privileges across all 9 public core tables, added visibility/link guards to cmd_notification_send_validation_issue, bound policy_review_can_read to auth.uid(), and bounded/key-paginated get_latest_*_versions; schema boundaries and object ownership remain unchanged."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: 20ed4e9bbbeb9a4908d74ba9c0328d9521392704
+lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2063,6 +2063,50 @@ Database #846 adds `api.svc_lca_calculation_export(uuid,uuid,text,boolean)`: ser
 
 New scope-closure execution fingerprints and ordinary snapshot-build queue keys include the active opaque identity independently of scanner and data-policy versions. Recorded actor/token retries return the original closure task even after activation; newly recorded tokens additionally reject a changed input payload. Existing immutable packages and historical task IDs stay readable. `api.svc_lca_snapshot_candidates` projects `calculationCurrent` and orders compatible candidates first so Edge can admit new compute without embedding algorithm knowledge. The unconfigured bootstrap preserves existing admission until explicit activation; after activation, a missing or different ready-snapshot identity is incompatible. Missing geography and factor coverage do not affect this contract.
 
+
+## Ordinary LCA corrections by original identifier
+
+For an authenticated lookup, `api.svc_lca_read_job_projection` and
+`api.svc_lca_read_result_projection` first resolve the original request with the
+existing owner and format checks. The two private readers use the same statement
+snapshot as the correction check. Without a binding the response is unchanged.
+A valid binding returns the complete replacement projection, including its own
+job, snapshot, artifact and digest. Unscoped internal lookups retain the original
+evidence. A denied lookup still conceals the result. A stale binding returns
+`LCA_CORRECTION_STALE` without disclosing either artifact.
+
+The closed `private.lca_result_corrections` relation stores only the original
+result and job identifiers, replacement result and reviewed pair digest. There
+is no client or service registration RPC. A qualifying operation requires all
+of the following evidence.
+
+1. Independently reproduce the original and corrected calculation, verify the
+   original source scope and ordered process and impact axes, and check both
+   sets of artifact bytes. For all-unit results verify both calculation bundles,
+   partitions and query indexes. SQL checks database bindings only. Retain the
+   numerical proof, expected identities and recovery evidence locally.
+2. Use distinct completed ordinary solves for the same user, scope, demand
+   and solve settings. Require matching versioned evidence within each request,
+   cache and result. A v1 job may acquire a v2 binding with identical demand.
+   Both results must have explicit retention protection before registration.
+   Certified snapshot builds, package results, publication and Study corrections
+   remain on their own paths. Never copy new bytes onto an old artifact.
+3. Freeze `private.lca_correction_pair_sha256(original_id, replacement_id)` as
+   part of the independent verification. An authorized database owner may insert
+   the exact reviewed pair, original canonical and legacy job IDs and expected
+   digest in a read-committed transaction. Never derive approval from the live
+   row during insertion. The guard serializes admissions, rejects overlap and
+   checks the currently active replacement fingerprint. A conflict requires a
+   fresh transaction and revalidation. The migration inserts no bindings.
+4. Recheck the original authenticated job and result lookups, current query,
+   downloads, cache and exports together. The binding changes neither cache
+   keys nor the default snapshot selector. A later identity activation does
+   not relabel old evidence. Loss of required pins, ready cache or query
+   associations, or artifact drift blocks the redirected read.
+5. Withdraw using an exact match on both result IDs, both original job IDs and
+   the retained digest. Verify one removal and the original lookups before
+   separately reviewing any retention changes. Keep both underlying artifacts
+   and all job evidence. Replacements cannot be chained or retargeted in place.
 
 ## Final Result archive signing
 
