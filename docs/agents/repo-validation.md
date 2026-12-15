@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
-lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
+lastReviewedCommit: 130f45a1b88292f22475b25cc55a4fe6926c4b1d
+lastReviewedNote: "Database #1063 verified bounded historical object isolation, explicit snapshot access and unchanged ordinary selection. The local migration suite retains its role, schema and release checks."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2367,6 +2367,21 @@ preserved. Verify a populated scalar still prevents conversion. On a fresh
 PostgreSQL 17.12 Preview, confirm replay passes `20260810210000` and the
 expected migration head is reached. Existing databases must retain their
 original history and never reapply the conversion.
+
+## Historical object isolation
+
+Run `supabase test db supabase/tests/20261215_historical_result_isolation.sql`.
+It verifies the exact namespace digests, restrictive policy roles, ordinary
+candidate selection and explicit service access. The full-schema inventory
+includes the additional restrictive Storage policy.
+
+Before transfer, independently compare every planned object path with the
+reserved digests in the target catalog. On a disposable database with the
+same migration chain and a permissive bucket policy, verify application denial,
+service readback, unrelated paths, and both candidate scopes at limits 1 and
+100. Keep actual keys, byte manifests and owner identities out of Git and CI.
+Verify the unchanged Portal display identity and the existing reader checks.
+No migration or isolated test authorizes a transfer or a result binding.
 
 ## Correction reader verification
 

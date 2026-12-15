@@ -31,8 +31,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
-lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
+lastReviewedCommit: 130f45a1b88292f22475b25cc55a4fe6926c4b1d
+lastReviewedNote: "Database #1063 verified bounded historical object isolation, explicit snapshot access and unchanged ordinary selection. The local migration suite retains its role, schema and release checks."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2081,6 +2081,19 @@ A valid binding returns the complete replacement projection, including its own
 job, snapshot, artifact and digest. Unscoped internal lookups retain the original
 evidence. A denied lookup still conceals the result. A stale binding returns
 `LCA_CORRECTION_STALE` without disclosing either artifact.
+
+The historical correction cohort reserves 113 new snapshot namespaces and
+40 new calculation bundle namespaces. A restrictive Storage policy denies
+application roles access to those exact path segments, including when another
+policy grants bucket-wide reads. It grants no privilege. The service verifies
+the actor, original result, current replacement and object identity before
+returning bytes. The two namespace families use snapshot and job identifiers,
+respectively. Only SHA-256 digests of the reserved prefixes are stored in SQL.
+
+The snapshot candidate reader omits those 113 snapshots from implicit lookup
+before sorting and limiting. Explicit service lookup remains available.
+Changing a calculation fingerprint or adding another result does not extend
+the reserved set. The migration creates no object or binding.
 
 The closed `private.lca_result_corrections` relation stores only the original
 result and job identifiers, replacement result and reviewed pair digest. There
