@@ -31,8 +31,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
-lastReviewedNote: "Database #1058 Reviewed the closed correction relation and the distinction between default and effective reads. No schema changes. Database #1056 Separates the source-bound draft quantity evidence from ordinary metadata receipts. Database #1054 includes ordered-only Process and Flow writes in projection coverage. Database #1052 reviewed ordinary-session review guard coverage. Database #1050 reviewed the three maintenance commands, actor separation and unchanged service readers. Database #1048 separates native database principal evidence from all existing user command meanings. Database #1046 documents the private retained-result binding and authenticated job and result resolution, admission, evidence retention and withdrawal."
+lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
+lastReviewedNote: "Database #1062 reconciles the clean replay guard and both historical prefix checks from Main. Dev retains its migration inventory, projection order, cron behavior and access boundaries."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -1222,6 +1222,13 @@ columns were empty, so the forward migration replaces each empty column with a
 `text[]` catalog entry instead of rewriting the seven table heaps. It fails
 before changing any column if a value, dependency, or column contract has
 drifted; the later service/Edge backfill writes the full normalized projection.
+On a clean database, PostgreSQL can attach a single internal
+[`pg_attver` option](https://www.postgresql.org/docs/17/catalog-pg-attribute.html)
+to a new column. The scalar guard accepts only a lone decimal version marker
+or an absent options array. User options, mixed arrays and malformed markers
+still block conversion. This replay compatibility change requires no action on
+databases that already recorded `20260810210000`.
+
 Database B's source-switch migration is fail-closed for
 existing rows with incomplete coverage and permits an empty new database; the
 persistent-Dev and hosted cutover gate still requires Edge array deployment,

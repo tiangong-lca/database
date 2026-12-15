@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
-lastReviewedNote: "Database #1058 Catalog checks depend on the selected site and its role memberships. Generated relation definitions remain unchanged. Database #1054 regenerated the eight Process and Flow trigger definitions from the isolated upgrade. Database #1052 confirms the generated definitions do not certify a live trigger mode. Database #1046 reflects one private binding table, three private helpers, two read-only snapshot declarations and the existing API projection facades. No exposed signature changes."
+lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
+lastReviewedNote: "Database #1062 reconciles the clean replay guard and both historical prefix checks from Main. Dev retains its migration inventory, projection order, cron behavior and access boundaries."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

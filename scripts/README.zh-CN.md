@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
-lastReviewedNote: "Database #1058 补充更正表读取检查与隔离验收。 Database #1054 使用既有工作区生成器验证触发器定义。 Database #1052 新增审核保护只读检查。 Database #1046 核对隔离环境的结构和类型生成步骤。命令和生成工具保持不变。"
+lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
+lastReviewedNote: "Database #1062 合入主干的全新重放保护及两组历史升级验证，保留 Dev 独有的迁移、投影、定时任务及权限边界。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -306,6 +306,10 @@ python3 scripts/test_check_auth_email_templates.py
 
 ### `test_scope_closure_scanner_upgrade.sh`
 
+扫描器和计算导出的升级验证都通过 `verify_upgrade_prefix.py` 核对全部迁移清单和历史 Git 对象。
+仅允许已固定摘要的 PostgreSQL 列版本标记兼容改动。隔离重建始终在新建的临时目录使用原版 SQL。
+运行 `python3 -B scripts/test_verify_upgrade_prefix.py` 可离线验证这两组基线。
+
 现有 CI local-contract job 以 `SCOPE_CLOSURE_UPGRADE_ALLOW_RESET=isolated` 调用；
 脚本还要求匹配的 GitHub 托管工作目录及本地 Unix Docker context，普通本地 checkout、
 self-hosted runner 和被覆盖的 Docker 目标均在 reset 前拒绝。
@@ -336,6 +340,8 @@ scripts/test_full_schema_cutover_upgrade.sh
 
 把本地数据库重建到 `20260810200000`，执行与生产相同的 `search_text`
 migration，并证明七张表的 OID 与 heap relfilenode 都不变，同时代表性业务行完整保留。
+脚本还会在最后一张表上设置 `n_distinct`，验证迁移在修改第一列前就会拒绝该选项。
+PostgreSQL 自行生成的单个十进制 `pg_attver` 标记可以通过检查。
 随后脚本会再次重建迁移前状态，写入一个非空 scalar，证明 migration 会在修改任何列或
 丢弃该值之前 fail closed。最后会把本地数据库完整重置到当前 checkout 的 migration head。
 

@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
-lastReviewedNote: "Database #1058 documents the scoped correction reader probe and isolated checks. Database #1054 reviewed trigger rendering with the existing workspace generator. Database #1052 adds a read-only review guard probe. Database #1046 reviewed the isolated schema and Data API type refresh instructions. CLI and generation tools are unchanged."
+lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
+lastReviewedNote: "Database #1062 reconciles the clean replay guard and both historical prefix checks from Main. Dev retains its migration inventory, projection order, cron behavior and access boundaries."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -324,6 +324,12 @@ python3 scripts/test_check_auth_email_templates.py
 
 ### `test_scope_closure_scanner_upgrade.sh`
 
+Both the scanner and export upgrade fixtures use `verify_upgrade_prefix.py`.
+The helper verifies the migration inventory and each historical Git blob.
+Only the pinned PostgreSQL column-marker compatibility change is recognized.
+The isolated reset always receives the original SQL in a new temporary directory.
+Run `python3 -B scripts/test_verify_upgrade_prefix.py` for offline checks.
+
 The existing CI local-contract job invokes this helper with
 `SCOPE_CLOSURE_UPGRADE_ALLOW_RESET=isolated`. It also requires a matching GitHub-hosted
 workspace and a local Unix Docker context; normal local checkouts, self-hosted runners
@@ -362,6 +368,8 @@ This script is local-only and resets the local Supabase database.
 Rebuilds the local database to `20260810200000`, exercises the exact
 production `search_text` migration, and proves that all seven table OIDs and
 heap relfilenodes remain stable while an unrelated business row is preserved.
+It checks that an explicit `n_distinct` option on the last table stops the
+entire conversion, even when PostgreSQL supplies an internal `pg_attver`.
 It then rebuilds the pre-migration state with one populated scalar and proves
 the migration fails before changing any column or discarding the value. The
 script finishes with a clean reset to the checked-out migration head.
