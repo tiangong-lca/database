@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 20ed4e9bbbeb9a4908d74ba9c0328d9521392704
-lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
+lastReviewedCommit: 2023befcc9cf731dedc621771c29ac639566b70b
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Existing deployments retain their applied versions and only the correction migration is pending on the qualified Main baseline."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2348,6 +2348,16 @@ Run `supabase/tests/20261025_calculation_contract_identity.sql` after a blank mi
 
 Also apply the migration to a populated canonical-base fixture with an existing request, and run the actual Worker activation CLI against the isolated database. Verify the exact descriptor digest and an activation conflict, then feed actual candidate RPC projections to the Edge admission helper. Regenerate all five schema views and Data API types twice. These local receipts do not replace the original public-100 Manager BuildV2/Storage/download qualification or hosted Preview, deployment and integration proof. No migration selects an algorithm identity automatically.
 
+
+## Search projection catalog compatibility
+
+Run `scripts/test_search_text_array_upgrade.sh` on an isolated local stack.
+The user-option fixture on the last table must stop conversion before any
+scalar changes. After resetting only that option, prove all seven heaps are
+preserved. Verify a populated scalar still prevents conversion. On a fresh
+PostgreSQL 17.12 Preview, confirm replay passes `20260810210000` and the
+expected migration head is reached. Existing databases must retain their
+original history and never reapply the conversion.
 
 ## Correction reader verification
 

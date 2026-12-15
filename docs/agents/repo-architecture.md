@@ -31,8 +31,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 20ed4e9bbbeb9a4908d74ba9c0328d9521392704
-lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
+lastReviewedCommit: 2023befcc9cf731dedc621771c29ac639566b70b
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Existing deployments retain their applied versions and only the correction migration is pending on the qualified Main baseline."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -1218,6 +1218,13 @@ columns were empty, so the forward migration replaces each empty column with a
 `text[]` catalog entry instead of rewriting the seven table heaps. It fails
 before changing any column if a value, dependency, or column contract has
 drifted; the later service/Edge backfill writes the full normalized projection.
+On a clean database, PostgreSQL can attach a single internal
+[`pg_attver` option](https://www.postgresql.org/docs/17/catalog-pg-attribute.html)
+to a new column. The scalar guard accepts only a lone decimal version marker
+or an absent options array. User options, mixed arrays and malformed markers
+still block conversion. This replay compatibility change requires no action on
+databases that already recorded `20260810210000`.
+
 Database B's source-switch migration is fail-closed for
 existing rows with incomplete coverage and permits an empty new database; the
 persistent-Dev and hosted cutover gate still requires Edge array deployment,

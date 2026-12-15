@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 20ed4e9bbbeb9a4908d74ba9c0328d9521392704
-lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
+lastReviewedCommit: 2023befcc9cf731dedc621771c29ac639566b70b
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Existing deployments retain their applied versions and only the correction migration is pending on the qualified Main baseline."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -358,6 +358,8 @@ This script is local-only and resets the local Supabase database.
 Rebuilds the local database to `20260810200000`, exercises the exact
 production `search_text` migration, and proves that all seven table OIDs and
 heap relfilenodes remain stable while an unrelated business row is preserved.
+It checks that an explicit `n_distinct` option on the last table stops the
+entire conversion, even when PostgreSQL supplies an internal `pg_attver`.
 It then rebuilds the pre-migration state with one populated scalar and proves
 the migration fails before changing any column or discarding the value. The
 script finishes with a clean reset to the checked-out migration head.

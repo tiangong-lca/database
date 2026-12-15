@@ -1,8 +1,8 @@
 version: 1
 layout: repo
 lastReviewedAt: "2026-12-15"
-lastReviewedCommit: "20ed4e9bbbeb9a4908d74ba9c0328d9521392704"
-lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
+lastReviewedCommit: "2023befcc9cf731dedc621771c29ac639566b70b"
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Existing deployments retain their applied versions and only the correction migration is pending on the qualified Main baseline."
 
 # Keep deterministic governance facts here.
 # AGENTS.md remains the repo contract entrypoint.

@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 20ed4e9bbbeb9a4908d74ba9c0328d9521392704
-lastReviewedNote: "Database #1060 isolates the reviewed #1047 result correction contract and #1059 reader verification on Main. Checked migration scope, CI coverage, retained projections, role gates and the unchanged deployment boundary."
+lastReviewedCommit: 2023befcc9cf731dedc621771c29ac639566b70b
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Existing deployments retain their applied versions and only the correction migration is pending on the qualified Main baseline."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -331,6 +331,8 @@ scripts/test_full_schema_cutover_upgrade.sh
 
 把本地数据库重建到 `20260810200000`，执行与生产相同的 `search_text`
 migration，并证明七张表的 OID 与 heap relfilenode 都不变，同时代表性业务行完整保留。
+脚本还会在最后一张表上设置 `n_distinct`，验证迁移在修改第一列前就会拒绝该选项。
+PostgreSQL 自行生成的单个十进制 `pg_attver` 标记可以通过检查。
 随后脚本会再次重建迁移前状态，写入一个非空 scalar，证明 migration 会在修改任何列或
 丢弃该值之前 fail closed。最后会把本地数据库完整重置到当前 checkout 的 migration head。
 
