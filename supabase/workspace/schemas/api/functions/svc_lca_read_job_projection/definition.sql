@@ -2,12 +2,9 @@ CREATE OR REPLACE FUNCTION "api"."svc_lca_read_job_projection"("p_requested_by" 
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
-  select private.lca_read_job_projection(
-    p_requested_by => p_requested_by,
-    p_worker_job_id => p_worker_job_id,
-    p_legacy_job_id => p_legacy_job_id,
-    p_include_internal => p_include_internal
-  )
+  select private.lca_apply_result_correction(p_requested_by,
+    private.lca_read_job_projection(p_requested_by,p_worker_job_id,p_legacy_job_id,p_include_internal),
+    true,null,p_include_internal)
 $$;
 
 ALTER FUNCTION "api"."svc_lca_read_job_projection"("p_requested_by" "uuid", "p_worker_job_id" "uuid", "p_legacy_job_id" "uuid", "p_include_internal" boolean) OWNER TO "postgres";

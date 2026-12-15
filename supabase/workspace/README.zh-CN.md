@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 已将迁移 20261207100000_tier1_security_and_pagination_hardening.sql（processes SELECT 策略、9 张 public 核心表 GRANT 与 9 个 api 函数加固）同步至 remote_schema.sql 与 schemas/；database.types.ts 函数签名无变化。"
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

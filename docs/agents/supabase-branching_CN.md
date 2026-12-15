@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 已将安全与分页加固 pgTAP 回归测试及 TIDAS 迁移脚本单元测试接入 Dev 契约工作流，未变更分支绑定与部署策略。"
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

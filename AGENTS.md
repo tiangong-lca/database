@@ -38,9 +38,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 hardened public.processes SELECT RLS, closed all non-SELECT table privileges on the 9 public core tables, enforced visibility and link checks in cmd_notification_send_validation_issue, bound policy_review_can_read to auth.uid(), bounded/optimized the 7 get_latest_*_versions RPCs, and fixed TIDAS runner batch transactions; repo ownership, branch policy, and schema boundaries remain unchanged."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
 related:
   - .docpact/config.yaml
   - docs/agents/repo-validation.md

@@ -1,5 +1,5 @@
 CREATE OR REPLACE FUNCTION "private"."lca_read_job_projection"("p_requested_by" "uuid", "p_worker_job_id" "uuid" DEFAULT NULL::"uuid", "p_legacy_job_id" "uuid" DEFAULT NULL::"uuid", "p_include_internal" boolean DEFAULT false) RETURNS "jsonb"
-    LANGUAGE "plpgsql" SECURITY DEFINER
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'private', 'api', 'public', 'util', 'extensions', 'pg_temp'
     AS $$
 declare

@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-07
-lastReviewedCommit: c8c5d182d1b4aa8932817b27fb066d7df44cba0b
-lastReviewedNote: "Database #1040 fixed per-batch top-level transaction commit and post-commit audit logging in scripts/data_migrations/tidas_schema_202606/runner.py with unit tests in tests/data_migrations/test_tidas_schema_202606.py; script entrypoints and CLI usage remain unchanged."
+lastReviewedAt: 2026-12-15
+lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
+lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -95,6 +95,26 @@ Those runners should keep their own `README.md` with dry-run, apply, and validat
 Local migration outputs and audit JSONL files should be written under `_artifacts/`, which is intentionally ignored by Git.
 
 ## Script List
+
+### `check_correction_readers.sql`
+
+Use an existing connection profile for the independently identified database in display mode.
+Verify the actual migration creator, the exact `20261214070500` migration and the complete site reader inventory first.
+For each additional role run the check in a fresh session before promotion. Repeat with `phase=after`
+on the migrated isolated candidate and after any separately authorized rollout.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v phase=before -v creator="$MIGRATION_CREATOR" -v reader="$SITE_READER" -f scripts/check_correction_readers.sql
+```
+
+Both phases include the four standard application roles, the specified reader and their reachable roles.
+The first projects SELECT from global and private defaults after the reviewed revokes.
+The second checks actual table and column access, ownership, RLS and policies.
+Either refuses unexpected read privileges even without schema usage or an allowing policy.
+A role with BYPASSRLS alone need not have SELECT. No result data, grants or settings are changed.
+A pass covers this catalog snapshot only. It cannot establish future DDL safety, reader inventory
+completeness, mediated access through functions or views, or operational approval.
+Stop on refusal or drift and follow the [verification procedure](../docs/agents/repo-validation.md#correction-reader-verification).
 
 ### `test_search_request_identity_http.py`
 
@@ -300,6 +320,12 @@ python3 scripts/test_check_auth_email_templates.py
 
 ### `test_scope_closure_scanner_upgrade.sh`
 
+Both the scanner and export upgrade fixtures use `verify_upgrade_prefix.py`.
+The helper verifies the migration inventory and each historical Git blob.
+Only the pinned PostgreSQL column-marker compatibility change is recognized.
+The isolated reset always receives the original SQL in a new temporary directory.
+Run `python3 -B scripts/test_verify_upgrade_prefix.py` for offline checks.
+
 The existing CI local-contract job invokes this helper with
 `SCOPE_CLOSURE_UPGRADE_ALLOW_RESET=isolated`. It also requires a matching GitHub-hosted
 workspace and a local Unix Docker context; normal local checkouts, self-hosted runners
@@ -338,6 +364,8 @@ This script is local-only and resets the local Supabase database.
 Rebuilds the local database to `20260810200000`, exercises the exact
 production `search_text` migration, and proves that all seven table OIDs and
 heap relfilenodes remain stable while an unrelated business row is preserved.
+It checks that an explicit `n_distinct` option on the last table stops the
+entire conversion, even when PostgreSQL supplies an internal `pg_attver`.
 It then rebuilds the pre-migration state with one populated scalar and proves
 the migration fails before changing any column or discarding the value. The
 script finishes with a clean reset to the checked-out migration head.
