@@ -54,6 +54,38 @@ where namespace.nspname = 'public'
   );
 SQL
 
+# The last column can have a real user option as well as an internal
+# PostgreSQL version marker. No earlier column may change on refusal.
+psql "$database_url" -v ON_ERROR_STOP=1 <<'SQL'
+alter table public.unitgroups alter column search_text set (n_distinct = 10);
+SQL
+
+if refusal="$(psql "$database_url" -X -v ON_ERROR_STOP=1 -f "$migration" 2>&1)"; then
+  echo "search_text migration unexpectedly accepted a user column option" >&2
+  exit 1
+fi
+if [[ "$refusal" != *"public.unitgroups.search_text catalog contract drifted"* ]]; then
+  echo "search_text migration failed for an unexpected reason" >&2
+  exit 1
+fi
+
+psql "$database_url" -v ON_ERROR_STOP=1 <<'SQL'
+do $verify_option_refusal$
+begin
+  if (
+    select count(*)
+    from pg_catalog.pg_attribute as a
+    join archive.issue_422_search_text_heap_snapshot as old on old.relation_oid = a.attrelid
+    where a.attname = 'search_text' and a.atttypid = 'text'::regtype
+      and not a.attisdropped
+  ) <> 7 then
+    raise exception 'column option refusal changed a scalar definition';
+  end if;
+end
+$verify_option_refusal$;
+alter table public.unitgroups alter column search_text reset (n_distinct);
+SQL
+
 psql "$database_url" -v ON_ERROR_STOP=1 -f "$migration"
 
 psql "$database_url" -v ON_ERROR_STOP=1 <<'SQL'

@@ -33,8 +33,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
-lastReviewedNote: "Database #1058 documents the scoped correction reader probe and isolated checks. Database #1056 Records rollback, negative and transport checks for BAFU draft length evidence. Database #1054 adds rollback coverage for full projection trigger chains. Database #1052 specifies live guard drift checks and isolated regression conditions. Database #1050 separates producer evidence for complete bilingual names from the audit identity tests. Database #1048 adds a rollback-only maintenance attribution test in the existing local suite. Database #1046 adds the direct lookup pgTAP suite and the populated upgrade, concurrency, drift, projection and withdrawal proof."
+lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
+lastReviewedNote: "Database #1062 reconciles Main replay guards and isolation of historical artifacts. The Dev-only versions and release boundaries are preserved."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2502,6 +2502,40 @@ Run `supabase test db supabase/tests/20261214_console_maintenance_audit.sql` aga
 For `complete_bilingual_flow_qualifiers_v1`, require before-and-after validation reports for the entire Process. Cross-check selected paths, exact public Flow versions, preserved prefixes in both languages and every unchanged exchange. Exercise the refusal cases in the [rule contract](console-maintenance-audit-contract.md#process-metadata-rules), including a separate invalid field outside the selected exchanges. The audit SQL tests cover attribution and transaction behavior. The external Console producer must independently prove the rule, derivative checks and exact recovery before use.
 
 For [BAFU owner-draft length corrections](console-maintenance-audit-contract.md#bafu-owner-draft-length-correction), run the same rollback suite. Verify native attribution, the unit transition, source and record digests, the permitted fields and unchanged owner and state. Distinguish an idempotent retry from applying the scale twice. Require compensation to name and reverse one prior apply. Review the actual Console producer and independent Dev readback separately. Temporary database fixtures cannot establish a source archive’s authenticity or a deployment’s operating authority.
+
+## Search projection catalog compatibility
+
+The scanner and export upgrade jobs use their original canonical SQL in private
+temporary project directories. `scripts/verify_upgrade_prefix.py` compares the
+complete migration inventories and blob identities. It permits only the
+byte-pinned search guard revision in the checkout, and writes the original
+Git blob to each test prefix. Ordinary resets and hosted migrations use the
+checkout. Run `python3 -B scripts/test_verify_upgrade_prefix.py` to check both
+prefixes, the original bytes and rejection of other revisions.
+
+
+Run `scripts/test_search_text_array_upgrade.sh` on an isolated local stack.
+The user-option fixture on the last table must stop conversion before any
+scalar changes. After resetting only that option, prove all seven heaps are
+preserved. Verify a populated scalar still prevents conversion. On a fresh
+PostgreSQL 17.12 Preview, confirm replay passes `20260810210000` and the
+expected migration head is reached. Existing databases must retain their
+original history and never reapply the conversion.
+
+## Historical object isolation
+
+Run `supabase test db supabase/tests/20261215_historical_result_isolation.sql`.
+It verifies the exact namespace digests, restrictive policy roles, ordinary
+candidate selection and explicit service access. The full-schema inventory
+includes the additional restrictive Storage policy.
+
+Before transfer, independently compare every planned object path with the
+reserved digests in the target catalog. On a disposable database with the
+same migration chain and a permissive bucket policy, verify application denial,
+service readback, unrelated paths, and both candidate scopes at limits 1 and
+100. Keep actual keys, byte manifests and owner identities out of Git and CI.
+Verify the unchanged Portal display identity and the existing reader checks.
+No migration or isolated test authorizes a transfer or a result binding.
 
 ## Correction reader verification
 

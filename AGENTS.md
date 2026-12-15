@@ -39,8 +39,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
-lastReviewedNote: "Database #1058 Reviewed the read-only promotion check. No changes to migration ownership, privileges or deployment automation. Database #1056 Reviewed the BAFU audit-only rule. No schema, access, branch or deployment change. Database #1054 retains review, Portal and branch boundaries for ordered JSON writes. Database #1052 confirms the existing seven-table review boundary. The new probe has no remediation authority. Database #1050 reviewed metadata repair evidence within the existing maintenance boundary. Identity, protected records, Portal invariants and deployment policy are unchanged. Database #1048 records a separate maintenance command namespace. No change to existing command authority, schema, or release rules. Database #1046 adds a private correction relation for verified ordinary results and exercises the existing service projections in local CI. Repository ownership, branch targets, authorization and deployment rules are unchanged."
+lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
+lastReviewedNote: "Database #1062 reconciles Main replay guards and isolation of historical artifacts. The Dev-only versions and release boundaries are preserved."
 related:
   - .docpact/config.yaml
   - docs/agents/repo-validation.md

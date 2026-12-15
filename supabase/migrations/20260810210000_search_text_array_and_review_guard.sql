@@ -89,7 +89,12 @@ begin
        or search_identity <> ''
        or search_generated <> ''
        or search_acl is not null
-       or search_options is not null
+       -- PostgreSQL can assign pg_attver internally even to a new scalar.
+       -- Refuse every user option and every mixed or malformed option list.
+       or (search_options is not null and (
+         pg_catalog.cardinality(search_options) = 1
+         and search_options[1] collate "C" ~ '^pg_attver=[0-9]+$'
+       ) is not true)
        or search_fdw_options is not null then
       raise exception using
         errcode = '55000',

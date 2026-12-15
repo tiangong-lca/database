@@ -31,8 +31,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
-lastReviewedNote: "Database #1058 Reviewed the closed correction relation and the distinction between default and effective reads. No schema changes. Database #1056 Separates the source-bound draft quantity evidence from ordinary metadata receipts. Database #1054 includes ordered-only Process and Flow writes in projection coverage. Database #1052 reviewed ordinary-session review guard coverage. Database #1050 reviewed the three maintenance commands, actor separation and unchanged service readers. Database #1048 separates native database principal evidence from all existing user command meanings. Database #1046 documents the private retained-result binding and authenticated job and result resolution, admission, evidence retention and withdrawal."
+lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
+lastReviewedNote: "Database #1062 reconciles Main replay guards and isolation of historical artifacts. The Dev-only versions and release boundaries are preserved."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -1222,6 +1222,13 @@ columns were empty, so the forward migration replaces each empty column with a
 `text[]` catalog entry instead of rewriting the seven table heaps. It fails
 before changing any column if a value, dependency, or column contract has
 drifted; the later service/Edge backfill writes the full normalized projection.
+On a clean database, PostgreSQL can attach a single internal
+[`pg_attver` option](https://www.postgresql.org/docs/17/catalog-pg-attribute.html)
+to a new column. The scalar guard accepts only a lone decimal version marker
+or an absent options array. User options, mixed arrays and malformed markers
+still block conversion. This replay compatibility change requires no action on
+databases that already recorded `20260810210000`.
+
 Database B's source-switch migration is fail-closed for
 existing rows with incomplete coverage and permits an empty new database; the
 persistent-Dev and hosted cutover gate still requires Edge array deployment,
@@ -2078,6 +2085,19 @@ A valid binding returns the complete replacement projection, including its own
 job, snapshot, artifact and digest. Unscoped internal lookups retain the original
 evidence. A denied lookup still conceals the result. A stale binding returns
 `LCA_CORRECTION_STALE` without disclosing either artifact.
+
+The historical correction cohort reserves 113 new snapshot namespaces and
+40 new calculation bundle namespaces. A restrictive Storage policy denies
+application roles access to those exact path segments, including when another
+policy grants bucket-wide reads. It grants no privilege. The service verifies
+the actor, original result, current replacement and object identity before
+returning bytes. The two namespace families use snapshot and job identifiers,
+respectively. Only SHA-256 digests of the reserved prefixes are stored in SQL.
+
+The snapshot candidate reader omits those 113 snapshots from implicit lookup
+before sorting and limiting. Explicit service lookup remains available.
+Changing a calculation fingerprint or adding another result does not extend
+the reserved set. The migration creates no object or binding.
 
 The closed `private.lca_result_corrections` relation stores only the original
 result and job identifiers, replacement result and reviewed pair digest. There

@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: 610831d7887988bf68a7d13032f9fcb181691f3e
-lastReviewedNote: "Database #1058 更正表读取检查依赖实际站点和角色成员关系，生成的关系定义未变。 Database #1054 从隔离库的迁移结果重新生成八个过程和流触发器定义。 Database #1052 确认生成定义不能证明线上触发器的启用模式。 Database #1046 更新内部更正关系、三个辅助函数、两处只读声明与原有查询接口的生成文件。对外签名保持不变。"
+lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
+lastReviewedNote: "Database #1062 同步主干的历史更正隔离、重放保护及两组升级验证，保留 Dev 专属版本及发布边界。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
