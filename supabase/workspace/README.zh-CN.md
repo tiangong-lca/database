@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-15
-lastReviewedCommit: e684fd87036443f328db3cd235aad025cbf8d2a2
-lastReviewedNote: "Database #1060 verified the original correction migration and reader checks, plus the clean replay guard for the internal PostgreSQL column version marker. Scanner and export upgrade fixtures verify and use exact archived prefixes. Existing deployments retain their applied versions."
+lastReviewedCommit: 130f45a1b88292f22475b25cc55a4fe6926c4b1d
+lastReviewedNote: "Database #1063 仅隔离本次历史更正对象并保留原快照显式读取。已核对默认选择顺序、存储权限边界和完整迁移验证。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
