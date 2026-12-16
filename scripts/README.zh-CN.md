@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-15
-lastReviewedCommit: 130f45a1b88292f22475b25cc55a4fe6926c4b1d
-lastReviewedNote: "Database #1063 仅隔离本次历史更正对象并保留原快照显式读取。已核对默认选择顺序、存储权限边界和完整迁移验证。"
+lastReviewedAt: 2026-12-16
+lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
+lastReviewedNote: "Main 仅提升 Database #1055 的有序列触发器修复，保留其余迁移、权限、原件和发布边界。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml

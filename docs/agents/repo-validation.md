@@ -32,9 +32,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-15
-lastReviewedCommit: 130f45a1b88292f22475b25cc55a4fe6926c4b1d
-lastReviewedNote: "Database #1063 verified bounded historical object isolation, explicit snapshot access and unchanged ordinary selection. The local migration suite retains its role, schema and release checks."
+lastReviewedAt: 2026-12-16
+lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
+lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -2518,3 +2518,9 @@ Run `supabase test db supabase/tests/20261112_current_final_result_publication.s
 ### Result library history and default downloads
 
 Run `supabase/tests/20261112_final_result_publication_history.sql` after applying the history migration. The rollback-only synthetic fixture verifies omitted-current resolution, exact historical downloads, no-current/no-fallback behavior, keyset ordering and cursor bounds, withdrawn exclusion before pagination and denied downloads, manager-only historical withdrawal and immutable terminal state. Retain publication-package, activation/readback and exact API-closure regressions. CI includes this suite; local proof does not authorize hosted publication or withdrawal.
+
+## Ordered projection event verification
+
+Run `supabase test db supabase/tests/20261214_ordered_projection_events.sql` on a disposable migrated database. The tests keep the actual source and review triggers active. Exercise ordered-only and dual-column updates, public and hidden versions, missing vectors, genuine type filtering, lookup by the previous type, same-time writes, exact-version cleanup and transaction-coalesced notifications. The isolated reader permission and synthetic capture settings roll back. Do not run this test on a hosted database.
+
+For populated upgrades, compare ordinary and display modes and retain the actual trigger definitions, migration-role memberships and routine privileges. Prove that a mismatched predecessor or an unexpected Portal identity aborts the transaction. Compare stored card and document content with each writer's own generation. A stale timestamp alone cannot establish incorrect search results.

@@ -1,7 +1,7 @@
 ---
-lastReviewedAt: 2026-11-23
-lastReviewedCommit: b9fdfe269400f39ef56dc8f901337dc296bd13f9
-lastReviewedNote: "Database #1004: reviewed the Process V2 and Flow V1 catalog parent split, populated cutover and separate display-mode ownership."
+lastReviewedAt: 2026-12-16
+lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
+lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
 title: Portal Projection Migration Recovery
 docType: runbook
 scope: repo
@@ -1097,3 +1097,11 @@ cannot reconstruct previously erased parameters or replace traffic/plan proof.
 `20261010110000_portal_display_projection.sql` adds an independent display projection, executor and manifest in one transaction. It leaves the rollout in `legacy`; pre-existing settings need the bounded `private.portal_display_repair_batch_v1` operator path before a guarded `private.portal_display_transition_v1` switch. These helpers do not backfill business visibility or brand values. Account changes remain the separately reviewed #808 operation.
 
 The display manifest covers new readers, writers, projection indexes/RLS, views and compatibility dispatchers. Legacy private derivation helpers remain frozen. The manifest checker permits only this migration's two guarded public sitemap dispatchers; the populated-upgrade rehearsal verifies retained legacy routine bodies, owners, ACLs and configuration. See `repo-validation.md` for the exact local rehearsal. On drift, remain or enter `unavailable` and repair forward; never switch back to legacy state-code selection after activation. Preview, volume/concurrency and hosted cache-switch evidence are release gates, not implied by local fixtures.
+
+## Ordered-only source updates
+
+Migration `20261214122616_synchronize_ordered_projection_events.sql` targets the eight existing Process and Flow triggers only. Confirm the seven review guards, original display identity and expected predecessor definitions before rollout. The Next Hybrid trigger functions belong to `api_internal_executor`. If the migration administrator lacks EXECUTE, the transaction uses its existing role administration authority and removes only its own temporary membership before advancing the manifest. It refuses a conflicting self-grant and verifies the original membership inventory. No application user receives a grant.
+
+The transaction locks both source relations and the original manifest, verifies the old identity, and predicts the next identity using the reviewed writer definitions. Only that exact identity may replace the original. Any drift, permission failure or lock timeout requires a rollback and inspection of the specific cause. Never reset the baseline to accept unexplained drift. After an unknown outcome, check migration history, both tables’ four trigger definitions, the original membership inventory, the retained rollout mode and the display assertion before deciding whether to retry.
+
+No existing dataset or projection is rewritten by this migration. For older rows, compare the exact source version to the independent Next Hybrid filter fields and the intended display generation. Flow uses V1. Process uses V1 and the CN1 payload for V2. Check visibility, brand, timestamp, card, document and dependent indexes. Qualify any repair separately, including notification effects and reversibility.

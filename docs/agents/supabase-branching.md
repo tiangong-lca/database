@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-15
-lastReviewedCommit: 130f45a1b88292f22475b25cc55a4fe6926c4b1d
-lastReviewedNote: "Database #1063 verified bounded historical object isolation, explicit snapshot access and unchanged ordinary selection. The local migration suite retains its role, schema and release checks."
+lastReviewedAt: 2026-12-16
+lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
+lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

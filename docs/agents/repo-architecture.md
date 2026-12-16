@@ -30,9 +30,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-15
-lastReviewedCommit: 130f45a1b88292f22475b25cc55a4fe6926c4b1d
-lastReviewedNote: "Database #1063 verified bounded historical object isolation, explicit snapshot access and unchanged ordinary selection. The local migration suite retains its role, schema and release checks."
+lastReviewedAt: 2026-12-16
+lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
+lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -64,6 +64,8 @@ updates only targets below state 100; approved/commercial references must not
 receive timestamp-only writes that fan out through catalog/search triggers.
 Collection, exact ownership/version checks, draft freezing and Root/Reference
 Review semantics remain unchanged.
+
+Process and Flow use BEFORE triggers to derive JSON mirrors and modification times. The statement target list determines which column-specific AFTER triggers run. Migration `20261214122616_synchronize_ordered_projection_events.sql` adds `json_ordered` to the two tables’ existing display cleanup, display synchronization, same-time notification and Next Hybrid candidate triggers. A dual-column update still runs each trigger once. The [ordered update recovery procedure](portal-projection-migration-recovery.md#ordered-only-source-updates) separates writer changes from evidence for existing projection rows.
 
 When a Review Admin rejects a Root or Reference Review,
 `api.cmd_review_finalize_reject` locks the open reviews for that dataset table,
