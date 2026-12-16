@@ -119068,7 +119068,7 @@ CREATE OR REPLACE TRIGGER "dataset_display_source_cleanup" AFTER DELETE OR UPDAT
 
 
 
-CREATE OR REPLACE TRIGGER "dataset_display_source_cleanup" AFTER DELETE OR UPDATE OF "id", "version" ON "public"."flows" FOR EACH ROW EXECUTE FUNCTION "private"."dataset_display_source_cleanup"('flow');
+CREATE OR REPLACE TRIGGER "dataset_display_source_cleanup" AFTER DELETE OR UPDATE OF "id", "version", "json_ordered" ON "public"."flows" FOR EACH ROW EXECUTE FUNCTION "private"."dataset_display_source_cleanup"('flow');
 
 
 
@@ -119076,7 +119076,7 @@ CREATE OR REPLACE TRIGGER "dataset_display_source_cleanup" AFTER DELETE OR UPDAT
 
 
 
-CREATE OR REPLACE TRIGGER "dataset_display_source_cleanup" AFTER DELETE OR UPDATE OF "id", "version" ON "public"."processes" FOR EACH ROW EXECUTE FUNCTION "private"."dataset_display_source_cleanup"('process');
+CREATE OR REPLACE TRIGGER "dataset_display_source_cleanup" AFTER DELETE OR UPDATE OF "id", "version", "json_ordered" ON "public"."processes" FOR EACH ROW EXECUTE FUNCTION "private"."dataset_display_source_cleanup"('process');
 
 
 
@@ -119284,7 +119284,7 @@ CREATE OR REPLACE TRIGGER "portal_display_source_sync" AFTER INSERT OR DELETE OR
 
 
 
-CREATE OR REPLACE TRIGGER "portal_display_source_sync" AFTER INSERT OR DELETE OR UPDATE OF "id", "version", "json", "state_code", "modified_at" ON "public"."flows" FOR EACH ROW EXECUTE FUNCTION "private"."portal_display_source_sync_v1"('flow');
+CREATE OR REPLACE TRIGGER "portal_display_source_sync" AFTER INSERT OR DELETE OR UPDATE OF "id", "version", "json", "state_code", "modified_at", "json_ordered" ON "public"."flows" FOR EACH ROW EXECUTE FUNCTION "private"."portal_display_source_sync_v1"('flow');
 
 
 
@@ -119292,7 +119292,7 @@ CREATE OR REPLACE TRIGGER "portal_display_source_sync" AFTER INSERT OR DELETE OR
 
 
 
-CREATE OR REPLACE TRIGGER "portal_display_source_sync" AFTER INSERT OR DELETE OR UPDATE OF "id", "version", "json", "state_code", "modified_at" ON "public"."processes" FOR EACH ROW EXECUTE FUNCTION "private"."portal_display_source_sync_v1"('process');
+CREATE OR REPLACE TRIGGER "portal_display_source_sync" AFTER INSERT OR DELETE OR UPDATE OF "id", "version", "json", "state_code", "modified_at", "json_ordered" ON "public"."processes" FOR EACH ROW EXECUTE FUNCTION "private"."portal_display_source_sync_v1"('process');
 
 
 
@@ -119304,11 +119304,11 @@ CREATE OR REPLACE TRIGGER "portal_display_source_sync" AFTER INSERT OR DELETE OR
 
 
 
-CREATE OR REPLACE TRIGGER "portal_display_z_index_same_timestamp_v1" AFTER UPDATE OF "json" ON "public"."flows" FOR EACH ROW WHEN ((("old"."id" = "new"."id") AND ("old"."version" = "new"."version") AND (NOT ("old"."modified_at" IS DISTINCT FROM "new"."modified_at")) AND ("old"."json" IS DISTINCT FROM "new"."json"))) EXECUTE FUNCTION "private"."portal_display_index_same_timestamp_v1"('flow');
+CREATE OR REPLACE TRIGGER "portal_display_z_index_same_timestamp_v1" AFTER UPDATE OF "json", "json_ordered" ON "public"."flows" FOR EACH ROW WHEN ((("old"."id" = "new"."id") AND ("old"."version" = "new"."version") AND (NOT ("old"."modified_at" IS DISTINCT FROM "new"."modified_at")) AND ("old"."json" IS DISTINCT FROM "new"."json"))) EXECUTE FUNCTION "private"."portal_display_index_same_timestamp_v1"('flow');
 
 
 
-CREATE OR REPLACE TRIGGER "portal_display_z_index_same_timestamp_v1" AFTER UPDATE OF "json" ON "public"."processes" FOR EACH ROW WHEN ((("old"."id" = "new"."id") AND ("old"."version" = "new"."version") AND (NOT ("old"."modified_at" IS DISTINCT FROM "new"."modified_at")) AND ("old"."json" IS DISTINCT FROM "new"."json"))) EXECUTE FUNCTION "private"."portal_display_index_same_timestamp_v1"('process');
+CREATE OR REPLACE TRIGGER "portal_display_z_index_same_timestamp_v1" AFTER UPDATE OF "json", "json_ordered" ON "public"."processes" FOR EACH ROW WHEN ((("old"."id" = "new"."id") AND ("old"."version" = "new"."version") AND (NOT ("old"."modified_at" IS DISTINCT FROM "new"."modified_at")) AND ("old"."json" IS DISTINCT FROM "new"."json"))) EXECUTE FUNCTION "private"."portal_display_index_same_timestamp_v1"('process');
 
 
 
@@ -119452,11 +119452,11 @@ CREATE OR REPLACE TRIGGER "zz_model_bundle_write_fence" BEFORE INSERT OR DELETE 
 
 
 
-CREATE OR REPLACE TRIGGER "zz_next_hybrid_public_flow_candidate_v2" AFTER INSERT OR DELETE OR UPDATE OF "id", "version", "state_code", "team_id", "json", "embedding_ft", "modified_at" ON "public"."flows" FOR EACH ROW EXECUTE FUNCTION "private"."sync_next_hybrid_public_flow_candidate_v2"();
+CREATE OR REPLACE TRIGGER "zz_next_hybrid_public_flow_candidate_v2" AFTER INSERT OR DELETE OR UPDATE OF "id", "version", "state_code", "team_id", "json", "embedding_ft", "modified_at", "json_ordered" ON "public"."flows" FOR EACH ROW EXECUTE FUNCTION "private"."sync_next_hybrid_public_flow_candidate_v2"();
 
 
 
-CREATE OR REPLACE TRIGGER "zz_next_hybrid_public_process_candidate_v2" AFTER INSERT OR DELETE OR UPDATE OF "id", "version", "state_code", "team_id", "json", "embedding_ft", "modified_at" ON "public"."processes" FOR EACH ROW EXECUTE FUNCTION "private"."sync_next_hybrid_public_process_candidate_v2"();
+CREATE OR REPLACE TRIGGER "zz_next_hybrid_public_process_candidate_v2" AFTER INSERT OR DELETE OR UPDATE OF "id", "version", "state_code", "team_id", "json", "embedding_ft", "modified_at", "json_ordered" ON "public"."processes" FOR EACH ROW EXECUTE FUNCTION "private"."sync_next_hybrid_public_process_candidate_v2"();
 
 
 

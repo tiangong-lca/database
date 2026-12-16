@@ -1,1 +1,1 @@
-CREATE OR REPLACE TRIGGER "dataset_display_source_cleanup" AFTER DELETE OR UPDATE OF "id", "version" ON "public"."processes" FOR EACH ROW EXECUTE FUNCTION "private"."dataset_display_source_cleanup"('process');
+CREATE OR REPLACE TRIGGER "dataset_display_source_cleanup" AFTER DELETE OR UPDATE OF "id", "version", "json_ordered" ON "public"."processes" FOR EACH ROW EXECUTE FUNCTION "private"."dataset_display_source_cleanup"('process');
