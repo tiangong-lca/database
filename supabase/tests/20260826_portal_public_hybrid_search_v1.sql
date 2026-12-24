@@ -125,8 +125,9 @@ select extensions.is(
     -- Database #636 adds authenticated ex scope to four private raw helpers.
     -- Database #793 adds request bounds to four API facades. Pin only those
     -- reviewed facade changes. Database #838 additionally pins the reviewed
-    -- canonical filter/combined hydration bodies; owners, modes, configs and ACLs
-    -- retain their exact predecessor expectations.
+    -- canonical filter/combined hydration bodies. Database #1081 updates only
+    -- the two late-materialized raw hybrid impl bodies; owners, modes, configs
+    -- and ACLs retain their exact predecessor expectations.
     with expected(
       routine_identity,
       definition_md5,
@@ -162,13 +163,13 @@ select extensions.is(
         ),
         (
           'private.hybrid_search_flows_v2_impl(text,text,text,double precision,integer,double precision,double precision,integer,text,integer,integer,text[])',
-          '26da2fb8709c46d9e88cbc2f94be021d', 'postgres', false,
+          '93c2734084e384215032e638fde8f021', 'postgres', false,
           '{statement_timeout=60s,"search_path=private, api, public, util, extensions, extensions, pg_temp"}',
           '{postgres=X/postgres,service_role=X/postgres,api_internal_executor=X/postgres}'
         ),
         (
           'private.hybrid_search_processes_v2_impl(text,text,text,double precision,integer,double precision,double precision,integer,text,integer,integer,text[])',
-          '25f6955d02a74ad930b9762cc71d4379', 'postgres', false,
+          '1e3fd949623741436de0f4ceae712a86', 'postgres', false,
           '{statement_timeout=60s,"search_path=private, api, public, util, extensions, extensions, pg_temp"}',
           '{postgres=X/postgres,service_role=X/postgres,api_internal_executor=X/postgres}'
         ),
