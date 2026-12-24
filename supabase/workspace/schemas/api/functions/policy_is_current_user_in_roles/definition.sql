@@ -3,7 +3,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_is_current_user_in_roles"("p_team_id" "
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $$
 	-- 增加空数组判断：空数组直接返回 false
-    SELECT CASE 
+    SELECT CASE
         WHEN cardinality(p_roles_to_check) = 0 THEN false  -- cardinality() 获取数组长度
 		-- 核心逻辑：用 EXISTS 判断是否存在匹配记录，效率更高（无需聚合，找到即返回）
         ELSE EXISTS (

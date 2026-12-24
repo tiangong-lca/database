@@ -23436,7 +23436,7 @@ BEGIN
   RETURN QUERY
   SELECT cgs2.cg
   FROM (
-  select 
+  select
 		cgs1.file_name,
 	  cgs1.cg->>'@dataType' as cg_type,
       jsonb_array_elements(cgs1.cg -> 'category') AS cg
@@ -24917,7 +24917,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_is_current_user_in_roles"("p_team_id" "
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $$
 	-- 增加空数组判断：空数组直接返回 false
-    SELECT CASE 
+    SELECT CASE
         WHEN cardinality(p_roles_to_check) = 0 THEN false  -- cardinality() 获取数组长度
 		-- 核心逻辑：用 EXISTS 判断是否存在匹配记录，效率更高（无需聚合，找到即返回）
         ELSE EXISTS (
@@ -25036,7 +25036,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_insert"("_user_id" "uuid", "_team
     (
         -- 验证当前用户创建团队时，是否为自己分配owner角色，且团队ID未被使用
         ((
-            (_user_id = auth.uid() AND _role = 'owner' AND 
+            (_user_id = auth.uid() AND _role = 'owner' AND
             EXISTS (
                 SELECT 1
                 FROM private.roles r
@@ -25046,7 +25046,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_insert"("_user_id" "uuid", "_team
         OR
         -- 验证当前用户是否为团队管理员或拥有者，邀请的用户角色是否为is_invited角色
         ((
-            _role = 'is_invited' AND 
+            _role = 'is_invited' AND
             EXISTS (
                 SELECT 1
                 FROM private.roles r
@@ -25108,7 +25108,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_select"("_team_id" "uuid", "_role
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions'
     AS $$
   SELECT (
-  	-- 验证当前用户是否为团队成员（非拒绝状态）
+	-- 验证当前用户是否为团队成员（非拒绝状态）
     EXISTS (
 		select 1 from private.roles r0
 		where r0.user_id = auth.uid() and r0.team_id = _team_id and r0.role <> 'rejected')
@@ -25138,22 +25138,22 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_update"("_user_id" "uuid", "_team
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions'
     AS $$
   SELECT (
-  	-- 验证当前用户是否为团队拥有者或管理员
+	-- 验证当前用户是否为团队拥有者或管理员
 	(
-  	EXISTS (
+	EXISTS (
 		select 1 from private.roles r0
 		where r0.user_id = auth.uid() and r0.team_id = _team_id and (r0.role ='admin' or r0.role='owner'))
 	and
 	(
 	-- 切换admin和member
-	((_role = 'admin' or _role = 'member') and 
+	((_role = 'admin' or _role = 'member') and
 	  EXISTS (
 		SELECT 1
 		FROM private.roles r1
 		WHERE r1.user_id = _user_id and r1.team_id = _team_id and (r1.role = 'admin' or r1.role = 'member')))
-	or 
+	or
 	-- 重新邀请已经拒绝的用户
-	(_role = 'is_invited' and 
+	(_role = 'is_invited' and
 		EXISTS (
 			SELECT 1
 			FROM private.roles r2
@@ -52608,7 +52608,7 @@ BEGIN
     IF NEW.json_ordered::jsonb IS DISTINCT FROM OLD.json_ordered::jsonb THEN
         NEW.json := NEW.json_ordered;
         NEW.version := COALESCE(
-            NEW.json->'contactDataSet'->'administrativeInformation'->'publicationAndOwnership'->>'common:dataSetVersion', 
+            NEW.json->'contactDataSet'->'administrativeInformation'->'publicationAndOwnership'->>'common:dataSetVersion',
             ''
         );
     END IF;

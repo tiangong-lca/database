@@ -17,7 +17,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_insert"("_user_id" "uuid", "_team
     (
         -- 验证当前用户创建团队时，是否为自己分配owner角色，且团队ID未被使用
         ((
-            (_user_id = auth.uid() AND _role = 'owner' AND 
+            (_user_id = auth.uid() AND _role = 'owner' AND
             EXISTS (
                 SELECT 1
                 FROM private.roles r
@@ -27,7 +27,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_insert"("_user_id" "uuid", "_team
         OR
         -- 验证当前用户是否为团队管理员或拥有者，邀请的用户角色是否为is_invited角色
         ((
-            _role = 'is_invited' AND 
+            _role = 'is_invited' AND
             EXISTS (
                 SELECT 1
                 FROM private.roles r

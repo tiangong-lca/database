@@ -6,7 +6,7 @@ BEGIN
   RETURN QUERY
   SELECT cgs2.cg
   FROM (
-  select 
+  select
 		cgs1.file_name,
 	  cgs1.cg->>'@dataType' as cg_type,
       jsonb_array_elements(cgs1.cg -> 'category') AS cg

@@ -6,7 +6,7 @@ BEGIN
     IF NEW.json_ordered::jsonb IS DISTINCT FROM OLD.json_ordered::jsonb THEN
         NEW.json := NEW.json_ordered;
         NEW.version := COALESCE(
-            NEW.json->'contactDataSet'->'administrativeInformation'->'publicationAndOwnership'->>'common:dataSetVersion', 
+            NEW.json->'contactDataSet'->'administrativeInformation'->'publicationAndOwnership'->>'common:dataSetVersion',
             ''
         );
     END IF;
