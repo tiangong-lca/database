@@ -56,11 +56,11 @@ begin
       group by fused_raw.id
     ),
     visible_rows as (
-      select f.*
+      select f.id, f.version, f.modified_at, f.team_id, fused.score
       from public.flows f
       join fused on fused.id = f.id
       where (
-        (((data_source = 'tg' AND f.state_code = 100) OR (data_source = 'ex' AND f.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)))
+        (((data_source = 'tg' and f.state_code = 100) or (data_source = 'ex' and f.state_code = -1 and (select auth.uid()) is not null)))
         or (data_source = 'co' and f.state_code = 200)
         or (data_source = 'my' and f.user_id = auth.uid())
         or (
@@ -73,35 +73,47 @@ begin
               and r.role::text in ('admin', 'member', 'owner')
           )
         )
-      ) and (case when coalesce((coalesce(nullif(btrim(filter_condition),''),'{}')::jsonb)->'classification','[]'::jsonb)='[]'::jsonb then true else private.dataset_catalog_filter_matches(NULL,f.json,(coalesce(nullif(btrim(filter_condition),''),'{}')::jsonb)) end)
+      ) and (case when coalesce(filter_condition_jsonb -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, f.json, filter_condition_jsonb) end)
     ),
     latest_rows as (
       select distinct on (visible_rows.id)
         visible_rows.id,
-        visible_rows.json,
         visible_rows.version,
         visible_rows.modified_at,
         visible_rows.team_id,
-        fused.score
+        visible_rows.score
       from visible_rows
-      join fused on fused.id = visible_rows.id
       order by visible_rows.id, visible_rows.version desc, visible_rows.modified_at desc
     ),
     counted_rows as (
       select latest_rows.*, count(*) over()::bigint as total_count
       from latest_rows
+    ),
+    paged_rows as materialized (
+      select
+        counted_rows.id,
+        counted_rows.version,
+        counted_rows.modified_at,
+        counted_rows.team_id,
+        counted_rows.score,
+        counted_rows.total_count
+      from counted_rows
+      order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
+      limit greatest(coalesce(page_size, 10), 1)
+      offset (greatest(coalesce(page_current, 1), 1) - 1) * greatest(coalesce(page_size, 10), 1)
     )
     select
-      counted_rows.id,
-      counted_rows.json,
-      counted_rows.version,
-      counted_rows.modified_at,
-      counted_rows.team_id,
-      counted_rows.total_count
-    from counted_rows
-    order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
-    limit greatest(coalesce(page_size, 10), 1)
-    offset (greatest(coalesce(page_current, 1), 1) - 1) * greatest(coalesce(page_size, 10), 1);
+      paged_rows.id,
+      payload.json,
+      paged_rows.version,
+      paged_rows.modified_at,
+      paged_rows.team_id,
+      paged_rows.total_count
+    from paged_rows
+    join public.flows payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
+    order by paged_rows.score desc, paged_rows.modified_at desc, paged_rows.id;
 end;
 $$;
 

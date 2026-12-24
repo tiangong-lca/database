@@ -61,10 +61,9 @@ begin
       '{}'::text[], '{}'::text[], match_threshold, lexical_weight,
       semantic_weight, rrf_k, v_source, state_code_filter, team_id_filter
     ) as candidate
-  ), hydrated as materialized (
+  ), eligible as materialized (
     select
       source.id,
-      source.json,
       source.version,
       source.modified_at,
       source.model_id,
@@ -79,7 +78,7 @@ begin
       on source.id = fused.id
      and source.version::text = fused.version
     where (
-        (((v_source = 'tg' AND source.state_code = 100) OR (v_source = 'ex' AND source.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL))
+        (((v_source = 'tg' and source.state_code = 100) or (v_source = 'ex' and source.state_code = -1 and (select auth.uid()) is not null))
           and (team_id_filter is null or source.team_id = team_id_filter))
         or (v_source = 'co' and source.state_code = 200
           and (team_id_filter is null or source.team_id = team_id_filter))
@@ -89,30 +88,48 @@ begin
           and (state_code_filter is null or source.state_code = state_code_filter)
           and private.dataset_search_can_read_team_filter(team_id_filter, v_actor))
       )
-      and (filter_condition = '{}'::jsonb or private.dataset_catalog_filter_matches(NULL, source.json, filter_condition))
+      and (filter_condition = '{}'::jsonb or private.dataset_catalog_filter_matches(null, source.json, filter_condition))
       and (
         v_process_type is null
         or source.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = v_process_type
       )
   ), counted as (
-    select hydrated.*, pg_catalog.count(*) over()::bigint as total_count
-    from hydrated
+    select eligible.*, pg_catalog.count(*) over()::bigint as total_count
+    from eligible
+  ), paged as materialized (
+    select
+      rows.id,
+      rows.version,
+      rows.modified_at,
+      rows.model_id,
+      rows.model_version,
+      rows.team_id,
+      rows.score,
+      rows.total_count,
+      rows.semantic_route,
+      rows.semantic_candidate_population,
+      rows.semantic_fallback_used
+    from counted as rows
+    order by rows.score desc, rows.id, rows.version desc
+    limit page_size offset (page_current - 1) * page_size
   )
   select
-    rows.id,
-    rows.json,
-    rows.version,
-    rows.modified_at,
-    rows.model_id,
-    rows.model_version,
-    rows.team_id,
-    rows.total_count,
-    rows.semantic_route,
-    rows.semantic_candidate_population,
-    rows.semantic_fallback_used
-  from counted as rows
-  order by rows.score desc, rows.id, rows.version desc
-  limit page_size offset (page_current - 1) * page_size;
+    paged.id,
+    payload.json,
+    paged.version,
+    paged.modified_at,
+    paged.model_id,
+    paged.model_version,
+    paged.team_id,
+    paged.total_count,
+    paged.semantic_route,
+    paged.semantic_candidate_population,
+    paged.semantic_fallback_used
+  from paged
+  join public.processes as payload
+    on payload.id = paged.id
+   and payload.version = paged.version
+  order by paged.score desc, paged.id, paged.version desc;
 end;
 $$;
 

@@ -445,7 +445,7 @@ select is(
 
 select is(
   api.svc_schema_contract_status() ->> 'migrationHead',
-  '20261224110000'::text,
+  '20261224160000'::text,
   'service-only schema readback reports the exact migration head'
 );
 
