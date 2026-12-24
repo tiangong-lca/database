@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-15
-lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
-lastReviewedNote: "Database #1062 同步主干的历史更正隔离、重放保护及两组升级验证，保留 Dev 专属版本及发布边界。"
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: 9259ed49f4d97946bd8d4d521f7c09b6fbc4b6d8
+lastReviewedNote: "Database #1076 优化 api.search_open_data_catalog 与 api.hybrid_search_open_data_catalog，引入延迟回表、前置过滤校验、偏移量保护与空过滤省略，保持既有签名、ACL 与覆盖索引语义不变。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
