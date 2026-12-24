@@ -24,7 +24,7 @@ WORKSPACE_SCHEMAS_ROOT = REMOTE_WORKSPACE_ROOT / "schemas"
 WORKSPACE_CHANGES_ROOT = REMOTE_WORKSPACE_ROOT / "changes"
 REMOTE_SCHEMA_FILE = REMOTE_WORKSPACE_ROOT / "remote_schema.sql"
 POSTGRES_URI_TOKEN_RE = re.compile(r"(?i)postgres(?:ql)?://\S+")
-CONNINFO_PASSWORD_RE = re.compile(r"(?i)(\bpassword\s*=\s*)(?:'(?:\\.|[^'])*'|\S+)")
+CONNINFO_PASSWORD_RE = re.compile(r"(?i)(\bpassword\s*=\s*)(?:'[^'\\]*(?:\\.[^'\\]*)*'|\S+)")
 QUERY_PASSWORD_RE = re.compile(r"(?i)(^|&)(password)=([^&]*)")
 URI_PASSWORD_RE = re.compile(r"^(postgres(?:ql)?://[^:/\s@]*:)([^/\s]*)(@.*)$", re.IGNORECASE)
 DB_URL_FLAGS = ("--db-url", "--database-url")

@@ -70,6 +70,12 @@ class DbWorkflowRedactionTests(unittest.TestCase):
             wf.redact_db_url("host=db.example.com user=postgres password='my secret pass' dbname=postgres"),
             "host=db.example.com user=postgres password=*** dbname=postgres",
         )
+        self.assertEqual(
+            wf.redact_db_url(r"host=db.example.com password='a\'b\\c' dbname=postgres"),
+            "host=db.example.com password=*** dbname=postgres",
+        )
+        unclosed = "password='" + r"\&" * 500
+        self.assertEqual(wf.redact_db_url(unclosed), "password=***")
 
     def test_redact_command_args_handles_flag_forms_and_embedded_uris(self) -> None:
         secret = "SuperSecret!123"

@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-24
-lastReviewedCommit: 9259ed49f4d97946bd8d4d521f7c09b6fbc4b6d8
-lastReviewedNote: "Database #1076 optimizes api.search_open_data_catalog and api.hybrid_search_open_data_catalog with late materialization, upfront filter validation, offset bounds, and empty-filter omission while preserving exact signatures, ACLs, and covering-index behavior."
+lastReviewedCommit: cfaa292d0ecd93bd3d3bf4d55dff8d67f00326e3
+lastReviewedNote: "Database #1079 fixes CodeQL ReDoS backtracking in CONNINFO_PASSWORD_RE (scripts/_db_workflow.py) with identical linear-time redaction semantics and regression coverage."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
