@@ -114,14 +114,8 @@ begin
       fused_raw as (
         select
           coalesce(text_matches.text_id, semantic.semantic_id) as id,
-          coalesce(
-            1.0 / ($13 + text_matches.text_rank),
-            0.0
-          ) * $14
-          + coalesce(
-            1.0 / ($13 + semantic.semantic_rank),
-            0.0
-          ) * $15 as score
+          coalesce(1.0 / ($13 + text_matches.text_rank), 0.0) * $14
+          + coalesce(1.0 / ($13 + semantic.semantic_rank), 0.0) * $15 as score
         from text_matches
         full outer join semantic
           on text_matches.text_id = semantic.semantic_id
@@ -133,15 +127,14 @@ begin
         group by fused_raw.id
       ),
       visible_rows as (
-        select d.*, fused.score
+        select d.id, d.version, d.modified_at, d.team_id, fused.score
         from %1$s d
         join fused on fused.id = d.id
-        where %3$s and (case when coalesce($2->'classification','[]'::jsonb)='[]'::jsonb then true else private.dataset_catalog_filter_matches(NULL,d.json,$2) end)
+        where %3$s and (case when coalesce($2 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, d.json, $2) end)
       ),
       latest_rows as (
         select distinct on (visible_rows.id)
           visible_rows.id,
-          visible_rows.json,
           visible_rows.version,
           visible_rows.modified_at,
           visible_rows.team_id,
@@ -152,18 +145,32 @@ begin
       counted_rows as (
         select latest_rows.*, count(*) over()::bigint as total_count
         from latest_rows
+      ),
+      paged_rows as materialized (
+        select
+          counted_rows.id,
+          counted_rows.version,
+          counted_rows.modified_at,
+          counted_rows.team_id,
+          counted_rows.score,
+          counted_rows.total_count
+        from counted_rows
+        order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
+        limit $16
+        offset ($17 - 1) * $16
       )
       select
-        counted_rows.id,
-        counted_rows.json,
-        counted_rows.version,
-        counted_rows.modified_at,
-        counted_rows.team_id,
-        counted_rows.total_count
-      from counted_rows
-      order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
-      limit $16
-      offset ($17 - 1) * $16
+        paged_rows.id,
+        payload.json,
+        paged_rows.version,
+        paged_rows.modified_at,
+        paged_rows.team_id,
+        paged_rows.total_count
+      from paged_rows
+      join %1$s payload
+        on payload.id = paged_rows.id
+       and payload.version = paged_rows.version
+      order by paged_rows.score desc, paged_rows.modified_at desc, paged_rows.id
     $sql$,
     p_table,
     text_match_clause,

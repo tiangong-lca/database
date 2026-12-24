@@ -21,8 +21,8 @@ checkPaths:
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
 lastReviewedAt: 2026-12-24
-lastReviewedCommit: cfaa292d0ecd93bd3d3bf4d55dff8d67f00326e3
-lastReviewedNote: "Database #1079 修复 scripts/_db_workflow.py 中 CONNINFO_PASSWORD_RE 的 CodeQL ReDoS 正则回溯问题，保持既有脱敏语义并补充回归单测。"
+lastReviewedCommit: a4e8290fdac69b1f178a547d519a5c3a7c62c483
+lastReviewedNote: "Database #1081 optimizes non-Open-Data catalog, UUID-mention, display-list, PGroonga lexical, and Hybrid RPC reads with 3 user_id latest-version covering indexes, exact executor privilege restoration, PGroonga score-boundary preservation, registered pgTAP suite, and refreshed schema workspace; existing RPC signatures, security modes, and branch policy remain unchanged."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml

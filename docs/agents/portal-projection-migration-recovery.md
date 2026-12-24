@@ -1,7 +1,7 @@
 ---
-lastReviewedAt: 2026-12-14
-lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
-lastReviewedNote: "Database #1054 checks the prior and predicted display writer contracts independently. Database #1004: reviewed the Process V2 and Flow V1 catalog parent split, populated cutover and separate display-mode ownership."
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: bcb1d3078b8e7d955eac63f87cca40cf88ac8d97
+lastReviewedNote: "Database #1081 refreshes only the two late-materialized private raw hybrid impl MD5 baselines in 20260826_portal_public_hybrid_search_v1.sql and 20260826_portal_candidate_first_search.sql; Portal projection contracts, owners, security modes, configs, and ACLs remain unchanged."
 title: Portal Projection Migration Recovery
 docType: runbook
 scope: repo

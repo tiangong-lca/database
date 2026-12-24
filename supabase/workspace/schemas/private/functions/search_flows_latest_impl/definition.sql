@@ -16,6 +16,8 @@ declare
   as_input boolean;
   classification_filter jsonb;
   json_filter_clause text;
+  visibility_f text;
+  visibility_f2 text;
   v_sql text;
   escaped_query_terms text[];
   text_match_clause text;
@@ -39,31 +41,22 @@ begin
   end if;
   text_match_clause := 'where f.search_text &@~| $14';
 
-  flow_type := nullif(btrim(filter_condition_jsonb->>'flowType'), '');
+  flow_type := nullif(btrim(filter_condition_jsonb ->> 'flowType'), '');
   if flow_type is not null then
     flow_type_array := string_to_array(flow_type, ',');
   else
     flow_type_array := null;
   end if;
   filter_condition_jsonb := filter_condition_jsonb - 'flowType';
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
 
   if filter_condition_jsonb ? 'asInput' then
-    as_input := nullif(btrim(filter_condition_jsonb->>'asInput'), '')::boolean;
+    as_input := nullif(btrim(filter_condition_jsonb ->> 'asInput'), '')::boolean;
   else
     as_input := null;
   end if;
   filter_condition_jsonb := filter_condition_jsonb - 'asInput';
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
 
-  if jsonb_typeof(filter_condition_jsonb->'classification') = 'array' then
-    classification_filter := '[]'::jsonb;
-  else
-    classification_filter := '[]'::jsonb;
-  end if;
-  -- Canonical selector remains in the residual predicate before recall.
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
+  classification_filter := '[]'::jsonb;
 
   if exact_query_id is not null then
     return query
@@ -71,9 +64,9 @@ begin
         select f.id, 1.0::double precision as search_score
         from public.flows f
         where f.id = exact_query_id
-          and private.dataset_catalog_filter_matches(NULL, f.json, filter_condition_jsonb)
+          and private.dataset_catalog_filter_matches(null, f.json, filter_condition_jsonb)
           and (
-            (((normalized_data_source = 'tg' AND f.state_code = 100) OR (normalized_data_source = 'ex' AND f.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and (team_id_filter is null or f.team_id = team_id_filter))
+            (((normalized_data_source = 'tg' and f.state_code = 100) or (normalized_data_source = 'ex' and f.state_code = -1 and (select auth.uid()) is not null)) and (team_id_filter is null or f.team_id = team_id_filter))
             or (normalized_data_source = 'co' and f.state_code = 200 and (team_id_filter is null or f.team_id = team_id_filter))
             or (normalized_data_source = 'my' and effective_user_id is not null and f.user_id = effective_user_id and (state_code_filter is null or f.state_code = state_code_filter))
             or (normalized_data_source = 'te' and team_id_filter is not null and can_read_team_filter and f.team_id = team_id_filter and (state_code_filter is null or f.state_code = state_code_filter))
@@ -89,58 +82,22 @@ begin
               f.json @> '{"flowDataSet":{"flowInformation":{"dataSetInformation":{"classificationInformation":{"common:elementaryFlowCategorization":{"common:category":[{"#text":"Emissions","@level":"0"}]}}}}}}'
             )
           )
-          and (
-            jsonb_array_length(classification_filter) = 0
-            or exists (
-              select 1
-              from jsonb_array_elements(classification_filter) as selected_class(item)
-              where
-                (
-                  selected_class.item->>'scope' = 'elementary'
-                  and exists (
-                    select 1
-                    from jsonb_array_elements(
-                      case jsonb_typeof(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}')
-                        when 'array' then f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}'
-                        when 'object' then jsonb_build_array(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}')
-                        else '[]'::jsonb
-                      end
-                    ) as category(item)
-                    where category.item->>'@catId' = selected_class.item->>'code'
-                  )
-                )
-                or (
-                  selected_class.item->>'scope' = 'classification'
-                  and exists (
-                    select 1
-                    from jsonb_array_elements(
-                      case jsonb_typeof(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}')
-                        when 'array' then f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}'
-                        when 'object' then jsonb_build_array(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}')
-                        else '[]'::jsonb
-                      end
-                    ) as class_item(item)
-                    where class_item.item->>'@classId' = selected_class.item->>'code'
-                  )
-                )
-            )
-          )
         group by f.id
       ),
       latest_rows as (
-        select matched_ids.id, latest_row.json, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
+        select matched_ids.id, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
         from matched_ids
         join lateral (
-          select f2.json, f2.version, f2.modified_at, f2.team_id
+          select f2.version, f2.modified_at, f2.team_id
           from public.flows f2
           where f2.id = matched_ids.id
             and (
-              (((normalized_data_source = 'tg' AND f2.state_code = 100) OR (normalized_data_source = 'ex' AND f2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and (team_id_filter is null or f2.team_id = team_id_filter))
+              (((normalized_data_source = 'tg' and f2.state_code = 100) or (normalized_data_source = 'ex' and f2.state_code = -1 and (select auth.uid()) is not null)) and (team_id_filter is null or f2.team_id = team_id_filter))
               or (normalized_data_source = 'co' and f2.state_code = 200 and (team_id_filter is null or f2.team_id = team_id_filter))
               or (normalized_data_source = 'my' and effective_user_id is not null and f2.user_id = effective_user_id and (state_code_filter is null or f2.state_code = state_code_filter))
               or (normalized_data_source = 'te' and team_id_filter is not null and can_read_team_filter and f2.team_id = team_id_filter and (state_code_filter is null or f2.state_code = state_code_filter))
             )
-          and (case when coalesce(filter_condition_jsonb->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,f2.json,(filter_condition_jsonb || jsonb_strip_nulls(jsonb_build_object('flowType',flow_type,'asInput',as_input))))) end)
+            and (case when coalesce(filter_condition_jsonb -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, f2.json, filter_condition_jsonb || jsonb_strip_nulls(jsonb_build_object('flowType', flow_type, 'asInput', as_input))) end)
           order by f2.version desc, f2.modified_at desc
           limit 1
         ) latest_row on true
@@ -148,12 +105,22 @@ begin
       counted_rows as (
         select latest_rows.*, count(*) over()::bigint as total_count
         from latest_rows
+      ),
+      paged_rows as materialized (
+        select 1::bigint as rank, counted_rows.id, counted_rows.version, counted_rows.modified_at,
+               counted_rows.team_id, counted_rows.total_count
+        from counted_rows
+        order by rank, counted_rows.id
+        limit normalized_page_size
+        offset (normalized_page_current - 1) * normalized_page_size
       )
-      select 1::bigint as rank, counted_rows.id, counted_rows.json, counted_rows.version, counted_rows.modified_at, counted_rows.team_id, counted_rows.total_count
-      from counted_rows
-      order by rank, counted_rows.id
-      limit normalized_page_size
-      offset (normalized_page_current - 1) * normalized_page_size;
+      select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
+             paged_rows.modified_at, paged_rows.team_id, paged_rows.total_count
+      from paged_rows
+      join public.flows payload
+        on payload.id = paged_rows.id
+       and payload.version = paged_rows.version
+      order by paged_rows.rank, paged_rows.id;
     return;
   end if;
 
@@ -168,45 +135,45 @@ begin
     select coalesce((
       select sum(coalesce(
         (select stats.most_common_freqs[item.ordinality::integer]
-         from unnest(stats.most_common_vals::text::text[]) with ordinality item(value,ordinality)
+         from unnest(stats.most_common_vals::text::text[]) with ordinality item(value, ordinality)
          where item.value = requested.value limit 1),
         greatest(1.0 - stats.null_frac - coalesce(
-          (select sum(frequency) from unnest(stats.most_common_freqs) frequency),0.0),0.0)
-        / greatest(stats.n_distinct - coalesce(array_length(stats.most_common_freqs,1),0),1.0)
+          (select sum(frequency) from unnest(stats.most_common_freqs) frequency), 0.0), 0.0)
+        / greatest(stats.n_distinct - coalesce(array_length(stats.most_common_freqs, 1), 0), 1.0)
       ))
       from (select distinct unnest(flow_type_array) as value) requested
-    ),1.0) <= 0.20
+    ), 1.0) <= 0.20
     into use_type_keys
     from pg_catalog.pg_stats stats
-    where stats.schemaname='public' and stats.tablename='flows_json_typeofdataset'
-      and stats.attname='expr' and stats.n_distinct>0
+    where stats.schemaname = 'public' and stats.tablename = 'flows_json_typeofdataset'
+      and stats.attname = 'expr' and stats.n_distinct > 0
       and stats.most_common_vals is not null
     limit 1;
-    use_type_keys := coalesce(use_type_keys,false);
+    use_type_keys := coalesce(use_type_keys, false);
   end if;
+
+  visibility_f := case normalized_data_source
+    when 'tg' then 'f.state_code = 100 and ($7 is null or f.team_id = $7)'
+    when 'ex' then 'f.state_code = -1 and (select auth.uid()) is not null and ($7 is null or f.team_id = $7)'
+    when 'co' then 'f.state_code = 200 and ($7 is null or f.team_id = $7)'
+    when 'my' then '$6 is not null and f.user_id = $6 and ($8 is null or f.state_code = $8)'
+    when 'te' then '$7 is not null and $9 and f.team_id = $7 and ($8 is null or f.state_code = $8)'
+    else 'false'
+  end;
+  visibility_f2 := replace(visibility_f, 'f.', 'f2.');
 
   v_sql := format($sql$
     with type_keys as materialized (
       select f.id, f.version
       from public.flows f
       where $15 and $10 is not null
-        and (
-          ((($5 = 'tg' AND f.state_code = 100) OR ($5 = 'ex' AND f.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or f.team_id = $7))
-          or ($5 = 'co' and f.state_code = 200 and ($7 is null or f.team_id = $7))
-          or ($5 = 'my' and $6 is not null and f.user_id = $6 and ($8 is null or f.state_code = $8))
-          or ($5 = 'te' and $7 is not null and $9 and f.team_id = $7 and ($8 is null or f.state_code = $8))
-        )
-        and (f.json->'flowDataSet'->'modellingAndValidation'->'LCIMethod'->>'typeOfDataSet') = any($11)
+        and (%3$s)
+        and (f.json -> 'flowDataSet' -> 'modellingAndValidation' -> 'LCIMethod' ->> 'typeOfDataSet') = any($11)
     ),
     text_matches as materialized (
       select f.id,
-             case when (
-          ((($5 = 'tg' AND f.state_code = 100) OR ($5 = 'ex' AND f.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or f.team_id = $7))
-          or ($5 = 'co' and f.state_code = 200 and ($7 is null or f.team_id = $7))
-          or ($5 = 'my' and $6 is not null and f.user_id = $6 and ($8 is null or f.state_code = $8))
-          or ($5 = 'te' and $7 is not null and $9 and f.team_id = $7 and ($8 is null or f.state_code = $8))
-        )
-        %s
+             case when (%3$s)
+        %1$s
         and (
           $10 is null
           or case when $15 then (f.id, f.version) in (select type_keys.id, type_keys.version from type_keys)
@@ -219,45 +186,10 @@ begin
             f.json @> '{"flowDataSet":{"flowInformation":{"dataSetInformation":{"classificationInformation":{"common:elementaryFlowCategorization":{"common:category":[{"#text":"Emissions","@level":"0"}]}}}}}}'
           )
         )
-        and (
-          jsonb_array_length($13) = 0
-          or exists (
-            select 1
-            from jsonb_array_elements($13) as selected_class(item)
-            where
-              (
-                selected_class.item->>'scope' = 'elementary'
-                and exists (
-                  select 1
-                  from jsonb_array_elements(
-                    case jsonb_typeof(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}')
-                      when 'array' then f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}'
-                      when 'object' then jsonb_build_array(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}')
-                      else '[]'::jsonb
-                    end
-                  ) as category(item)
-                  where category.item->>'@catId' = selected_class.item->>'code'
-                )
-              )
-              or (
-                selected_class.item->>'scope' = 'classification'
-                and exists (
-                  select 1
-                  from jsonb_array_elements(
-                    case jsonb_typeof(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}')
-                      when 'array' then f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}'
-                      when 'object' then jsonb_build_array(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}')
-                      else '[]'::jsonb
-                    end
-                  ) as class_item(item)
-                  where class_item.item->>'@classId' = selected_class.item->>'code'
-                )
-              )
-          )
-        ) then true else false end as accepted,
+        then true else false end as accepted,
              pgroonga_score(f.tableoid, f.ctid) as search_score
       from public.flows f
-      %s
+      %2$s
     ),
     matched_ids as (
       select f.id, max(f.search_score) as search_score
@@ -272,14 +204,9 @@ begin
         select f2.version, f2.modified_at
         from public.flows f2
         where f2.id = matched_ids.id
-          and (
-            ((($5 = 'tg' AND f2.state_code = 100) OR ($5 = 'ex' AND f2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or f2.team_id = $7))
-            or ($5 = 'co' and f2.state_code = 200 and ($7 is null or f2.team_id = $7))
-            or ($5 = 'my' and $6 is not null and f2.user_id = $6 and ($8 is null or f2.state_code = $8))
-            or ($5 = 'te' and $7 is not null and $9 and f2.team_id = $7 and ($8 is null or f2.state_code = $8))
-          )
-        and (case when coalesce($2->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,f2.json,($2 || jsonb_strip_nulls(jsonb_build_object('flowType',$10,'asInput',$12))))) end)
-          order by f2.version desc, f2.modified_at desc
+          and (%4$s)
+          and (case when coalesce($2 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL, f2.json, ($2 || jsonb_strip_nulls(jsonb_build_object('flowType', $10, 'asInput', $12))))) end)
+        order by f2.version desc, f2.modified_at desc
         limit 1
       ) latest_row on true
     ),
@@ -291,8 +218,8 @@ begin
       select rank() over (order by counted_rows.search_score desc, counted_rows.modified_at desc, counted_rows.id)::bigint as rank,
              counted_rows.*
       from counted_rows
-    )
-    , paged_rows as materialized (
+    ),
+    paged_rows as materialized (
       select ranked_rows.*
       from ranked_rows
       order by ranked_rows.rank, ranked_rows.id
@@ -302,10 +229,11 @@ begin
     select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
            paged_rows.modified_at, payload.team_id, paged_rows.total_count
     from paged_rows
-    join public.flows payload on payload.id = paged_rows.id
-      and payload.version = paged_rows.version
+    join public.flows payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
     order by paged_rows.rank, paged_rows.id
-  $sql$, json_filter_clause, text_match_clause);
+  $sql$, json_filter_clause, text_match_clause, visibility_f, visibility_f2);
 
   return query execute v_sql
     using query_text, filter_condition_jsonb, normalized_page_size, normalized_page_current,
