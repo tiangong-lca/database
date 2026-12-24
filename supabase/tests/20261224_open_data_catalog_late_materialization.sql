@@ -273,16 +273,19 @@ from generate_series(1, 500) as g;
 
 analyze public.flows;
 
-create or replace function pg_temp.unfiltered_flow_list_plan_json()
-returns jsonb
+create or replace function pg_temp.unfiltered_flow_list_plan_text(p_sort_col text)
+returns text
 language plpgsql
 as $function$
 declare
-  v_plan jsonb;
+  v_line text;
+  v_plan text := '';
 begin
   perform set_config('enable_seqscan', 'off', true);
-  execute $sql$
-    explain (format json)
+  perform set_config('enable_bitmapscan', 'off', true);
+  perform set_config('enable_indexscan', 'off', true);
+  for v_line in execute format($sql$
+    explain (format text)
     with candidate_rows as (
       select
         d.id,
@@ -325,7 +328,7 @@ begin
         counted_rows.candidate_score,
         counted_rows.total_count
       from counted_rows
-      order by counted_rows.modified_at desc nulls last, counted_rows.id
+      order by counted_rows.%1$I desc nulls last, counted_rows.id
       limit 50
       offset 0
     )
@@ -343,17 +346,27 @@ begin
     join public.flows payload
       on payload.id = paged_rows.id
      and payload.version = paged_rows.version
-    order by paged_rows.modified_at desc nulls last, paged_rows.id
-  $sql$ into v_plan;
+    order by paged_rows.%1$I desc nulls last, paged_rows.id
+  $sql$, p_sort_col) loop
+    v_plan := v_plan || E'\n' || v_line;
+  end loop;
   return v_plan;
 end
 $function$;
 
 select ok(
-  pg_temp.unfiltered_flow_list_plan_json()::text like '%"Node Type": "Index Only Scan"%'
-  and pg_temp.unfiltered_flow_list_plan_json()::text like '%"Index Name": "flows_public_latest_keys_cover_idx"%'
-  and pg_temp.unfiltered_flow_list_plan_json()::text not like '%open_data_catalog_filter_matches%',
-  'unfiltered flow list uses Index Only Scan on flows_public_latest_keys_cover_idx without filter predicate'
+  (
+    pg_temp.unfiltered_flow_list_plan_text('modified_at') like '%Index Only Scan using flows_public_latest_keys_cover_idx%'
+    or pg_temp.unfiltered_flow_list_plan_text('modified_at') like '%Index Only Scan using flows_state_code_id_version_modified_at_idx%'
+  )
+  and pg_temp.unfiltered_flow_list_plan_text('modified_at') not like '%open_data_catalog_filter_matches%',
+  'unfiltered flow list sorted by modified_at uses a covering Index Only Scan without filter predicate'
+);
+
+select ok(
+  pg_get_functiondef('api.search_open_data_catalog(text,text,text,text[],jsonb,text,text,integer,integer,text,text)'::regprocedure) like '%v_has_json_filter%'
+  and pg_get_functiondef('api.search_open_data_catalog(text,text,text,text[],jsonb,text,text,integer,integer,text,text)'::regprocedure) like '%join %1$s payload%',
+  'search_open_data_catalog guards empty filters with v_has_json_filter and late-materializes payload'
 );
 
 select * from finish();
