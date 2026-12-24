@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-16
-lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
-lastReviewedNote: "Main 仅提升 Database #1055 的有序列触发器修复，保留其余迁移、权限、原件和发布边界。"
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: cfaa292d0ecd93bd3d3bf4d55dff8d67f00326e3
+lastReviewedNote: "Database #1079 修复 scripts/_db_workflow.py 中 CONNINFO_PASSWORD_RE 的 CodeQL ReDoS 正则回溯问题，保持既有脱敏语义并补充回归单测。"
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -98,6 +98,11 @@ psql -X -v ON_ERROR_STOP=1 -v phase=before -v creator="$MIGRATION_CREATOR" -v re
 单独具有 BYPASSRLS 不等于具有 SELECT。检查不修改结果、授权或持久设置。
 通过仅适用于本次系统目录快照，不证明后续 DDL 安全、角色清单完整、函数或视图间接访问安全，也不产生操作许可。
 出现拒绝或变化时停止并遵循[验收步骤](../docs/agents/repo-validation.md#correction-reader-verification)。
+
+### `check_review_content_guards.sql`
+
+通过既有凭据配置选定目标库，在新会话运行 `psql -X -v ON_ERROR_STOP=1 -f scripts/check_review_content_guards.sql`。
+脚本仅在只读事务中检查系统目录，随后回滚，不读取数据集正文。通过条件包括普通会话、七表逐行更新前触发、无列或条件限制，以及绑定到已核对的函数。失败时记录表名及偏差原因，另行核查。脚本不调整触发器、权限或 Portal 配置。
 
 ### Study P4 高级分析与 V5 报告
 
@@ -804,9 +809,17 @@ python scripts/new_migration.py --name "update policy roles update" --source-pat
 
 ### `_db_workflow.py`
 
-这是上面几个脚本共用的内部模块。
+这是上面几个脚本共用的内部模块。命令执行失败抛出 `RuntimeError` 前会对
+`--db-url` / `--database-url` 参数及 PostgreSQL URI 中的密码进行脱敏（由
+`tests/test_db_workflow.py` 覆盖）。
 
 通常不作为日常命令行入口直接使用。
+
+### `_study_test_support.py`
+
+供 `study_review_test_support.py`、`study_advanced_test_support.py` 与
+`study_method_test_support.py` 复用的内部公共辅助模块，保持各独立项目封装
+入口及导出符号不变。
 
 ### `test_scope_closure_staged_write_set_v2_fixture.sh`
 

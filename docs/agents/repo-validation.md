@@ -32,9 +32,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-16
-lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
-lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: cfaa292d0ecd93bd3d3bf4d55dff8d67f00326e3
+lastReviewedNote: "Database #1079 fixes CodeQL ReDoS backtracking in CONNINFO_PASSWORD_RE (scripts/_db_workflow.py) with identical linear-time redaction semantics and regression coverage."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -48,6 +48,31 @@ related:
 2. run the minimum proof for that change type
 3. add stronger proof only when the risk actually increases
 4. record exact commands, SQL files, and environments in the PR
+
+## Phase-2 Cron Guard, DB URL Redaction, and CI Coverage (#1044)
+
+Run `python3 -B -m unittest tests/test_db_workflow.py`,
+`python3 -B -m unittest tests/data_migrations/test_tidas_schema_202606.py`,
+`python3 scripts/check_auth_email_templates.py`,
+`python3 -B scripts/test_check_auth_email_templates.py`, and
+`python3 scripts/test_supabase_dev_workflow_contract.py` offline. On a blank
+PG17 replay, run
+`supabase/tests/20261207150000_guard_cron_and_embeddings_fallback.sql`
+alongside `20260525_embedding_backpressure_and_deferred_queue.sql`,
+`20260728_embedding_queue_selector_plan_governance.sql`,
+`20260805_full_schema_cutover.sql`, `20260806_api_contract_closure.sql`, and
+the six newly wired current-schema pgTAP suites in `.github/workflows/supabase-dev.yml`
+(`20260528_embedding_cron_governance.sql`,
+`20260528_function_search_path_governance.sql`,
+`20260819_retire_review_submit_coordinator.sql`,
+`20261021_review_one_current_approval.sql`,
+`20261101_final_result_release_readback.sql`, and
+`20261127_review_submit_scope_and_perf.sql`), and verify zero drift on
+`supabase/workspace/`. Do not wire legacy pre-cutover `20260405_*` review
+fixtures into CI: `20260405_core_raw_write_revoke.sql` inserts `private.reviews`
+with null `review_kind`, which `private.review_v2_kind_guard()` rejects with
+`LEGACY_REVIEW_INSERT_DISABLED` (current public core-table privilege revokes are
+covered in CI by `20261207100000_tier1_security_and_pagination_hardening.sql`).
 
 ## Tier-1 Security and Pagination Hardening (#1040)
 
@@ -512,9 +537,11 @@ not enable hosted runtime flags or grant publication/scientific authority.
 ## Existing database baseline details
 
 Open Data catalog or publication changes must additionally run the focused
-`supabase/tests/20260923_open_data_catalog_publications.sql` and
-`supabase/tests/20261009_dataset_display_settings.sql` and
-`supabase/tests/20261009_dataset_display_list_page_hydration.sql` pgTAP suites and
+`supabase/tests/20260923_open_data_catalog_publications.sql`,
+`supabase/tests/20261009_dataset_display_settings.sql`,
+`supabase/tests/20261009_dataset_display_list_page_hydration.sql`,
+`supabase/tests/20261013_dataset_classification_catalog.sql`, and
+`supabase/tests/20261224_open_data_catalog_late_materialization.sql` pgTAP suites and
 record any pre-existing local migration-history drift separately from failures
 in the new migration.
 
@@ -2349,55 +2376,6 @@ Run `supabase/tests/20261025_calculation_contract_identity.sql` after a blank mi
 Also apply the migration to a populated canonical-base fixture with an existing request, and run the actual Worker activation CLI against the isolated database. Verify the exact descriptor digest and an activation conflict, then feed actual candidate RPC projections to the Edge admission helper. Regenerate all five schema views and Data API types twice. These local receipts do not replace the original public-100 Manager BuildV2/Storage/download qualification or hosted Preview, deployment and integration proof. No migration selects an algorithm identity automatically.
 
 
-## Search projection catalog compatibility
-
-The scanner and export upgrade jobs use their original canonical SQL in private
-temporary project directories. `scripts/verify_upgrade_prefix.py` compares the
-complete migration inventories and blob identities. It permits only the
-byte-pinned search guard revision in the checkout, and writes the original
-Git blob to each test prefix. Ordinary resets and hosted migrations use the
-checkout. Run `python3 -B scripts/test_verify_upgrade_prefix.py` to check both
-prefixes, the original bytes and rejection of other revisions.
-
-
-Run `scripts/test_search_text_array_upgrade.sh` on an isolated local stack.
-The user-option fixture on the last table must stop conversion before any
-scalar changes. After resetting only that option, prove all seven heaps are
-preserved. Verify a populated scalar still prevents conversion. On a fresh
-PostgreSQL 17.12 Preview, confirm replay passes `20260810210000` and the
-expected migration head is reached. Existing databases must retain their
-original history and never reapply the conversion.
-
-## Historical object isolation
-
-Run `supabase test db supabase/tests/20261215_historical_result_isolation.sql`.
-It verifies the exact namespace digests, restrictive policy roles, ordinary
-candidate selection and explicit service access. The full-schema inventory
-includes the additional restrictive Storage policy.
-
-Before transfer, independently compare every planned object path with the
-reserved digests in the target catalog. On a disposable database with the
-same migration chain and a permissive bucket policy, verify application denial,
-service readback, unrelated paths, and both candidate scopes at limits 1 and
-100. Keep actual keys, byte manifests and owner identities out of Git and CI.
-Verify the unchanged Portal display identity and the existing reader checks.
-No migration or isolated test authorizes a transfer or a result binding.
-
-## Correction reader verification
-
-Use the [read-only probe](../../scripts/README.md#check_correction_readerssql) for the closed correction
-relation before promoting `20261214070500`. Bind the creator, actual target, reviewed revision, role inventory,
-phase and observation time to the protected receipt. Repeat if any binding or catalog fact changes.
-A refusal, unresolved consumer or unverified deployment identity blocks qualification. Review the actual role
-paths independently. Do not automatically grant or revoke privileges or refresh the Portal manifest.
-
-Run `python3 -B scripts/test_correction_readers.py --local-container "$CONTAINER_ID"` only on an owned,
-empty PostgreSQL 17 predecessor in display mode. Use the full ID of a disposable-test container with tmpfs data
-and an exclusive internal network. The regression runs the actual catalog block, synthetic NOLOGIN roles and
-the pinned table creation prefix inside a rolled-back transaction. Verify the fresh-session wrapper against the
-predecessor and after the full migration separately. Include a negative control with an unavailable rollout,
-compare Portal identity and ACLs before and after, and release the disposable resources.
-
 ## Result-only Process dependencies
 
 Before the owned Study P2 upgrade reset, the existing no-active-session guard
@@ -2518,6 +2496,69 @@ Run `supabase test db supabase/tests/20261112_current_final_result_publication.s
 ### Result library history and default downloads
 
 Run `supabase/tests/20261112_final_result_publication_history.sql` after applying the history migration. The rollback-only synthetic fixture verifies omitted-current resolution, exact historical downloads, no-current/no-fallback behavior, keyset ordering and cursor bounds, withdrawn exclusion before pagination and denied downloads, manager-only historical withdrawal and immutable terminal state. Retain publication-package, activation/readback and exact API-closure regressions. CI includes this suite; local proof does not authorize hosted publication or withdrawal.
+
+## Console maintenance audit identity
+
+Run `supabase test db supabase/tests/20261214_console_maintenance_audit.sql` against the task-owned local test database. The [maintenance contract](console-maintenance-audit-contract.md) defines the three command names and their typed principal attribution. The rollback suite uses temporary reference routines and synthetic values to verify UUID generation, actual session/effective role binding, explicit null Auth, registration collision and drift refusal, human-command query isolation, exact replay, compensation and atomic zero-write failure. Cross-check the external Console producer separately before adoption. No persistent function, role, permission or migration is installed by this proof.
+
+For `complete_bilingual_flow_qualifiers_v1`, require before-and-after validation reports for the entire Process. Cross-check selected paths, exact public Flow versions, preserved prefixes in both languages and every unchanged exchange. Exercise the refusal cases in the [rule contract](console-maintenance-audit-contract.md#process-metadata-rules), including a separate invalid field outside the selected exchanges. The audit SQL tests cover attribution and transaction behavior. The external Console producer must independently prove the rule, derivative checks and exact recovery before use.
+
+For [BAFU owner-draft length corrections](console-maintenance-audit-contract.md#bafu-owner-draft-length-correction), run the same rollback suite. Verify native attribution, the unit transition, source and record digests, the permitted fields and unchanged owner and state. Distinguish an idempotent retry from applying the scale twice. Require compensation to name and reverse one prior apply. Review the actual Console producer and independent Dev readback separately. Temporary database fixtures cannot establish a source archive’s authenticity or a deployment’s operating authority.
+
+## Search projection catalog compatibility
+
+The scanner and export upgrade jobs use their original canonical SQL in private
+temporary project directories. `scripts/verify_upgrade_prefix.py` compares the
+complete migration inventories and blob identities. It permits only the
+byte-pinned search guard revision in the checkout, and writes the original
+Git blob to each test prefix. Ordinary resets and hosted migrations use the
+checkout. Run `python3 -B scripts/test_verify_upgrade_prefix.py` to check both
+prefixes, the original bytes and rejection of other revisions.
+
+
+Run `scripts/test_search_text_array_upgrade.sh` on an isolated local stack.
+The user-option fixture on the last table must stop conversion before any
+scalar changes. After resetting only that option, prove all seven heaps are
+preserved. Verify a populated scalar still prevents conversion. On a fresh
+PostgreSQL 17.12 Preview, confirm replay passes `20260810210000` and the
+expected migration head is reached. Existing databases must retain their
+original history and never reapply the conversion.
+
+## Historical object isolation
+
+Run `supabase test db supabase/tests/20261215_historical_result_isolation.sql`.
+It verifies the exact namespace digests, restrictive policy roles, ordinary
+candidate selection and explicit service access. The full-schema inventory
+includes the additional restrictive Storage policy.
+
+Before transfer, independently compare every planned object path with the
+reserved digests in the target catalog. On a disposable database with the
+same migration chain and a permissive bucket policy, verify application denial,
+service readback, unrelated paths, and both candidate scopes at limits 1 and
+100. Keep actual keys, byte manifests and owner identities out of Git and CI.
+Verify the unchanged Portal display identity and the existing reader checks.
+No migration or isolated test authorizes a transfer or a result binding.
+
+## Correction reader verification
+
+Use the [read-only probe](../../scripts/README.md#check_correction_readerssql) for the closed correction
+relation before promoting `20261214070500`. Bind the creator, actual target, reviewed revision, role inventory,
+phase and observation time to the protected receipt. Repeat if any binding or catalog fact changes.
+A refusal, unresolved consumer or unverified deployment identity blocks qualification. Review the actual role
+paths independently. Do not automatically grant or revoke privileges or refresh the Portal manifest.
+
+Run `python3 -B scripts/test_correction_readers.py --local-container "$CONTAINER_ID"` only on an owned,
+empty PostgreSQL 17 predecessor in display mode. Use the full ID of a disposable-test container with tmpfs data
+and an exclusive internal network. The regression runs the actual catalog block, synthetic NOLOGIN roles and
+the pinned table creation prefix inside a rolled-back transaction. Verify the fresh-session wrapper against the
+predecessor and after the full migration separately. Include a negative control with an unavailable rollout,
+compare Portal identity and ACLs before and after, and release the disposable resources.
+
+## Dataset review guard verification
+
+The local database CI job runs `scripts/check_review_content_guards.sql` after migration replay. Use the [same read-only probe](../../scripts/README.md#check_review_content_guardssql) to assess an existing installation. The operator check verifies the definer and function-local settings and pins the reviewed function body from `20260810210000_search_text_array_and_review_guard.sql`. Review its digest alongside any intentional change to that body.
+
+On an isolated database, run `supabase test db supabase/tests/20260810_search_text_array_and_review_guard.sql` to exercise protected states and derivative updates. Verify refusal with an unchanged trigger count in replica-only mode and after a condition, a column restriction, an extra function-local setting, or a different function is substituted. Restore the fixture and verify the original Portal assertion and all seven bindings. Keep fixture mutations out of hosted diagnosis.
 
 ## Ordered projection event verification
 

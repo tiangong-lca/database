@@ -11,6 +11,14 @@ begin
     return;
   end if;
 
+  if not exists (
+    select 1
+    from pgmq.q_dataset_extraction_jobs
+    where vt <= pg_catalog.clock_timestamp()
+  ) then
+    return;
+  end if;
+
   perform util.invoke_edge_function(
     name => 'process_dataset_extraction_jobs',
     body => jsonb_build_object(

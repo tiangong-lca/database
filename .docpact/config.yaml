@@ -1,8 +1,8 @@
 version: 1
 layout: repo
-lastReviewedAt: "2026-12-16"
-lastReviewedCommit: "bb4a3054f1fbf32b73839396aebd454e7b1ae458"
-lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
+lastReviewedAt: "2026-12-24"
+lastReviewedCommit: "cfaa292d0ecd93bd3d3bf4d55dff8d67f00326e3"
+lastReviewedNote: "Database #1079 fixes CodeQL ReDoS backtracking in CONNINFO_PASSWORD_RE (scripts/_db_workflow.py) with identical linear-time redaction semantics and regression coverage."
 
 # Keep deterministic governance facts here.
 # AGENTS.md remains the repo contract entrypoint.
@@ -16,6 +16,7 @@ catalog:
       branchPolicyDoc: docs/agents/supabase-branching.md
       workflowDocs:
         - docs/agents/repo-validation.md
+        - docs/agents/console-maintenance-audit-contract.md
         - docs/agents/dependency-maintenance.md
         - docs/agents/repo-architecture.md
         - docs/agents/portal-projection-migration-recovery.md
@@ -87,6 +88,7 @@ coverage:
     - README.zh-CN.md
     - .docpact/**
     - docs/agents/repo-validation.md
+    - docs/agents/console-maintenance-audit-contract.md
     - docs/agents/lca-study-durable-contract.md
     - docs/agents/lca-study-runtime-contract.md
     - docs/agents/dependency-maintenance.md
@@ -705,3 +707,20 @@ rules:
         mode: review_or_update
     reason: Actions monitoring cadence and Dev/Main activation need one focused guide; workflow, scripts and deployable source retain their existing stricter rules.
 # lastReviewedIssue: #1030
+
+  - id: database-engine-console-maintenance-audit
+    scope: repo
+    repo: database-engine
+    triggers:
+      - path: docs/agents/console-maintenance-audit-contract.md
+        kind: doc
+      - path: supabase/tests/20261214_console_maintenance_audit.sql
+        kind: db-test
+    requiredDocs:
+      - path: docs/agents/console-maintenance-audit-contract.md
+        mode: review_or_update
+      - path: docs/agents/repo-architecture.md
+        mode: review_or_update
+      - path: docs/agents/repo-validation.md
+        mode: review_or_update
+    reason: Maintenance-only principal attribution must preserve original actor semantics and require independent execution authority.

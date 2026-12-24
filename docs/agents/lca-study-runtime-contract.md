@@ -21,9 +21,9 @@ checkPaths:
   - scripts/*study_advanced*.py
   - supabase/tests/fixtures/study909_worker_*.json
   - docs/agents/lca-study-runtime-contract.md
-lastReviewedAt: 2026-11-06
-lastReviewedCommit: 32095ed37bf87cd825cd6db721beedee36bfa8c9
-lastReviewedNote: "Database #912: reviewed separate V6 method/evidence/report families, exact baseline and selected-factor budgets, declared evidence without professional approval, original preview/export requests, default-off authority and owned upgrade/race/HTTP/Unicode/schema proof. Actual native/byte/scientific qualification and Main/root delivery remain separate."
+lastReviewedAt: 2026-12-07
+lastReviewedCommit: 4cb4ee18d952ad58958330deafa797a42c935bd5
+lastReviewedNote: "Database #1044: deduplicated shared owned-project helpers across scripts/study_review_test_support.py, study_advanced_test_support.py, and study_method_test_support.py into scripts/_study_test_support.py while preserving every exported helper signature, owned project boundary, and Study runtime contract."
 related:
   - ./lca-study-durable-contract.md
   - ./repo-validation.md

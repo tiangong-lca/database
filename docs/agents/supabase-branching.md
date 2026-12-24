@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-16
-lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
-lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: 9259ed49f4d97946bd8d4d521f7c09b6fbc4b6d8
+lastReviewedNote: "Database #1076 optimizes api.search_open_data_catalog and api.hybrid_search_open_data_catalog with late materialization, upfront filter validation, offset bounds, and empty-filter omission while preserving exact signatures, ACLs, and covering-index behavior."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

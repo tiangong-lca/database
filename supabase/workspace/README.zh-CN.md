@@ -20,9 +20,9 @@ checkPaths:
   - .githooks/pre-push
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-16
-lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
-lastReviewedNote: "Main 仅提升 Database #1055 的有序列触发器修复，保留其余迁移、权限、原件和发布边界。"
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: cfaa292d0ecd93bd3d3bf4d55dff8d67f00326e3
+lastReviewedNote: "Database #1079 修复 scripts/_db_workflow.py 中 CONNINFO_PASSWORD_RE 的 CodeQL ReDoS 正则回溯问题，保持既有脱敏语义并补充回归单测。"
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

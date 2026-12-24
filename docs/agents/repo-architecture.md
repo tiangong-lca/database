@@ -30,9 +30,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-16
-lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
-lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: cfaa292d0ecd93bd3d3bf4d55dff8d67f00326e3
+lastReviewedNote: "Database #1079 fixes CodeQL ReDoS backtracking in CONNINFO_PASSWORD_RE (scripts/_db_workflow.py) with identical linear-time redaction semantics and regression coverage."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -66,6 +66,8 @@ Collection, exact ownership/version checks, draft freezing and Root/Reference
 Review semantics remain unchanged.
 
 Process and Flow use BEFORE triggers to derive JSON mirrors and modification times. The statement target list determines which column-specific AFTER triggers run. Migration `20261214122616_synchronize_ordered_projection_events.sql` adds `json_ordered` to the two tables’ existing display cleanup, display synchronization, same-time notification and Next Hybrid candidate triggers. A dual-column update still runs each trigger once. The [ordered update recovery procedure](portal-projection-migration-recovery.md#ordered-only-source-updates) separates writer changes from evidence for existing projection rows.
+
+The seven dataset tables rely on `private.review_dataset_content_guard_v1()` for ordinary updates to records under review or already approved. A trigger can retain its name and body while its firing mode changes. Use the [read-only installation check](../../scripts/README.md#check_review_content_guardssql) to verify the live binding independently of migration history.
 
 When a Review Admin rejects a Root or Reference Review,
 `api.cmd_review_finalize_reject` locks the open reviews for that dataset table,
@@ -328,7 +330,7 @@ whether it remains current. Reverting settings requires another new revision;
 replaying historical admission never revives stale readiness. No target is seeded
 by the migration. These two private RLS relations have closed raw ACLs; immutable
 revision history records service admission and reason without fabricating an
-actor in the human command audit log.
+actor in the human command audit log. The separate [Console maintenance audit contract](console-maintenance-audit-contract.md) defines three explicitly typed database-principal commands. That narrow namespace leaves these Final Result service records and all original actor command meanings intact. The bound `rule_id` and the evidence for that rule distinguish ordinary metadata changes from the narrowly scoped BAFU draft length correction. Neither the registration nor the audit table grants execution rights.
 
 `qry_final_result_release_probe_page_v2` and `qry_final_result_release_probe_v2`
 are manager-only `EDGE-REL-01` APIs. They require an exact unpublished v2 plan,

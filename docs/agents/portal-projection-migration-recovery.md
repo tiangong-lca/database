@@ -1,7 +1,7 @@
 ---
-lastReviewedAt: 2026-12-16
-lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
-lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
+lastReviewedAt: 2026-12-14
+lastReviewedCommit: 6347cfac9f7dac8531c906af588fb67c7f19d4f6
+lastReviewedNote: "Database #1054 checks the prior and predicted display writer contracts independently. Database #1004: reviewed the Process V2 and Flow V1 catalog parent split, populated cutover and separate display-mode ownership."
 title: Portal Projection Migration Recovery
 docType: runbook
 scope: repo

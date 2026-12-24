@@ -20,9 +20,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-16
-lastReviewedCommit: bb4a3054f1fbf32b73839396aebd454e7b1ae458
-lastReviewedNote: "Selective Main adoption of Database #1055 ordered projection triggers. Other migrations, permissions, originals and deployment boundaries remain unchanged."
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: cfaa292d0ecd93bd3d3bf4d55dff8d67f00326e3
+lastReviewedNote: "Database #1079 fixes CodeQL ReDoS backtracking in CONNINFO_PASSWORD_RE (scripts/_db_workflow.py) with identical linear-time redaction semantics and regression coverage."
 related:
   - ../AGENTS.md
   - ../.docpact/config.yaml
@@ -115,6 +115,10 @@ A role with BYPASSRLS alone need not have SELECT. No result data, grants or sett
 A pass covers this catalog snapshot only. It cannot establish future DDL safety, reader inventory
 completeness, mediated access through functions or views, or operational approval.
 Stop on refusal or drift and follow the [verification procedure](../docs/agents/repo-validation.md#correction-reader-verification).
+
+### `check_review_content_guards.sql`
+
+Run `psql -X -v ON_ERROR_STOP=1 -f scripts/check_review_content_guards.sql` in a fresh session with the intended database selected through the existing credential profile. The script opens a read-only transaction, inspects catalogs and rolls back. It reads no dataset rows. Only the ordinary session and expected seven unrestricted row-level BEFORE UPDATE triggers, bound to the reviewed function, pass. A failed check identifies the relation and reason. Preserve the output and investigate drift separately. The script changes no guard, permission or Portal setting.
 
 ### `test_search_request_identity_http.py`
 
@@ -1009,9 +1013,17 @@ Not currently supported:
 
 ### `_db_workflow.py`
 
-Internal shared module used by the scripts above.
+Internal shared module used by the scripts above. Command failures redact
+passwords from `--db-url` / `--database-url` arguments and PostgreSQL URIs
+before raising `RuntimeError` (unit-tested in `tests/test_db_workflow.py`).
 
 It is not intended to be the primary entry point for routine command-line use.
+
+### `_study_test_support.py`
+
+Internal shared module backing `study_review_test_support.py`,
+`study_advanced_test_support.py`, and `study_method_test_support.py` without
+changing any owned-project wrapper entrypoint or exported symbol.
 
 ### `test_scope_closure_staged_write_set_v2_fixture.sh`
 
