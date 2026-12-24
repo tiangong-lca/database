@@ -64,7 +64,7 @@ BEGIN
 
   IF filter_condition_jsonb = '{}'::jsonb
     AND flow_type IS NULL
-    AND as_input IS NULL
+    AND NOT coalesce(as_input, false)
     AND jsonb_array_length(classification_filter) = 0
   THEN
     RETURN QUERY

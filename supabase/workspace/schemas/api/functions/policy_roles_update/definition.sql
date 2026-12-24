@@ -3,22 +3,22 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_update"("_user_id" "uuid", "_team
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions'
     AS $$
   SELECT (
-	-- 验证当前用户是否为团队拥有者或管理员
+  	-- 验证当前用户是否为团队拥有者或管理员
 	(
-	EXISTS (
+  	EXISTS (
 		select 1 from private.roles r0
 		where r0.user_id = auth.uid() and r0.team_id = _team_id and (r0.role ='admin' or r0.role='owner'))
 	and
 	(
 	-- 切换admin和member
-	((_role = 'admin' or _role = 'member') and
+	((_role = 'admin' or _role = 'member') and 
 	  EXISTS (
 		SELECT 1
 		FROM private.roles r1
 		WHERE r1.user_id = _user_id and r1.team_id = _team_id and (r1.role = 'admin' or r1.role = 'member')))
-	or
+	or 
 	-- 重新邀请已经拒绝的用户
-	(_role = 'is_invited' and
+	(_role = 'is_invited' and 
 		EXISTS (
 			SELECT 1
 			FROM private.roles r2

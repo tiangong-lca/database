@@ -3,7 +3,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_select"("_team_id" "uuid", "_role
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions'
     AS $$
   SELECT (
-	-- 验证当前用户是否为团队成员（非拒绝状态）
+  	-- 验证当前用户是否为团队成员（非拒绝状态）
     EXISTS (
 		select 1 from private.roles r0
 		where r0.user_id = auth.uid() and r0.team_id = _team_id and r0.role <> 'rejected')

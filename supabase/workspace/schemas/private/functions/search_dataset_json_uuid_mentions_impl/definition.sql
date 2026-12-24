@@ -12,6 +12,10 @@ declare
   uuid_pattern text;
   normalized_source_entity_kinds text[];
   branches text[] := array[]::text[];
+  hydrate_joins text := '';
+  json_coalesce_parts text[] := array[]::text[];
+  entry record;
+  vis_where text;
   v_sql text;
 begin
   normalized_data_source := coalesce(nullif(lower(btrim(p_data_source)), ''), 'tg');
@@ -53,222 +57,75 @@ begin
     end if;
   end if;
 
-  if normalized_source_entity_kinds is null or 'process' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          10::integer as entity_rank,
-          'process'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('process', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.processes'::text as matched_entity_table
-        from public.processes d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4) and d.state_code is distinct from 120)
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4) and d.state_code is distinct from 120)
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
+  if normalized_data_source = 'ex' and (select auth.uid()) is null then
+    return;
+  elsif normalized_data_source = 'my' and effective_user_id is null then
+    return;
+  elsif normalized_data_source = 'te' and (p_team_id_filter is null or not can_read_team_filter) then
+    return;
+  elsif normalized_data_source not in ('tg', 'ex', 'co', 'my', 'te') then
+    return;
   end if;
 
-  if normalized_source_entity_kinds is null or 'flow' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          20::integer as entity_rank,
-          'flow'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('flow', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.flows'::text as matched_entity_table
-        from public.flows d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
+  for entry in
+    select t.kind, t.table_name, t.alias_name, t.entity_rank
+    from (values
+      ('process', 'processes', 'h_process', 10),
+      ('flow', 'flows', 'h_flow', 20),
+      ('lifecyclemodel', 'lifecyclemodels', 'h_lifecyclemodel', 30),
+      ('source', 'sources', 'h_source', 40),
+      ('contact', 'contacts', 'h_contact', 50),
+      ('unitgroup', 'unitgroups', 'h_unitgroup', 60),
+      ('flowproperty', 'flowproperties', 'h_flowproperty', 70)
+    ) t(kind, table_name, alias_name, entity_rank)
+    where normalized_source_entity_kinds is null or t.kind = any(normalized_source_entity_kinds)
+    order by t.entity_rank
+  loop
+    vis_where := case normalized_data_source
+      when 'tg' then 'd.state_code = 100 and ($3 is null or d.team_id = $3)'
+      when 'ex' then 'd.state_code = -1 and (select auth.uid()) is not null and ($3 is null or d.team_id = $3)'
+      when 'co' then 'd.state_code = 200 and ($3 is null or d.team_id = $3)'
+      when 'my' then
+        case when entry.kind = 'process'
+          then 'd.user_id = $2 and ($4 is null or d.state_code = $4) and d.state_code is distinct from 120'
+          else 'd.user_id = $2 and ($4 is null or d.state_code = $4)'
+        end
+      when 'te' then
+        case when entry.kind = 'process'
+          then '$5 and d.team_id = $3 and ($4 is null or d.state_code = $4) and d.state_code is distinct from 120'
+          else '$5 and d.team_id = $3 and ($4 is null or d.state_code = $4)'
+        end
+    end;
 
-  if normalized_source_entity_kinds is null or 'lifecyclemodel' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          30::integer as entity_rank,
-          'lifecyclemodel'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('lifecyclemodel', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.lifecyclemodels'::text as matched_entity_table
-        from public.lifecyclemodels d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
+    branches := branches || array[format($branch$
+      (select
+         %1$s::integer as entity_rank,
+         %2$L::text as source_entity_kind,
+         latest.id as source_id,
+         latest.version as source_version,
+         latest.modified_at as source_modified_at,
+         latest.team_id as source_team_id
+       from (
+         select distinct on (d.id) d.id, d.version, d.modified_at, d.team_id
+         from public.%3$I d
+         where %4$s
+         order by d.id, d.version desc, d.modified_at desc
+         offset 0
+       ) latest
+       join public.%3$I src
+         on src.id = latest.id
+        and src.version = latest.version
+       where src.json::text ilike $6
+       order by latest.modified_at desc nulls last, latest.id
+       limit $8)
+    $branch$, entry.entity_rank, entry.kind, entry.table_name, vis_where)];
 
-  if normalized_source_entity_kinds is null or 'source' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          40::integer as entity_rank,
-          'source'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('source', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.sources'::text as matched_entity_table
-        from public.sources d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
-
-  if normalized_source_entity_kinds is null or 'contact' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          50::integer as entity_rank,
-          'contact'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('contact', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.contacts'::text as matched_entity_table
-        from public.contacts d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
-
-  if normalized_source_entity_kinds is null or 'unitgroup' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          60::integer as entity_rank,
-          'unitgroup'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('unitgroup', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.unitgroups'::text as matched_entity_table
-        from public.unitgroups d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
-
-  if normalized_source_entity_kinds is null or 'flowproperty' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          70::integer as entity_rank,
-          'flowproperty'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('flowproperty', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.flowproperties'::text as matched_entity_table
-        from public.flowproperties d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
+    hydrate_joins := hydrate_joins || format(
+      ' left join public.%1$I %2$I on paged.source_entity_kind = %3$L and %2$I.id = paged.source_id and %2$I.version = paged.source_version',
+      entry.table_name, entry.alias_name, entry.kind
+    );
+    json_coalesce_parts := array_append(json_coalesce_parts, format('%I.json', entry.alias_name));
+  end loop;
 
   if coalesce(array_length(branches, 1), 0) = 0 then
     return;
@@ -276,25 +133,45 @@ begin
 
   v_sql := format($sql$
     with matched_rows as (
-      %s
+      %1$s
+    ),
+    paged as materialized (
+      select
+        row_number() over (
+          order by entity_rank, source_modified_at desc nulls last, source_entity_kind, source_id
+        )::bigint as rank,
+        source_entity_kind,
+        source_id,
+        source_version,
+        source_modified_at,
+        source_team_id
+      from matched_rows
+      order by entity_rank, source_modified_at desc nulls last, source_entity_kind, source_id
+      limit $7
     )
     select
-      row_number() over (
-        order by entity_rank, source_modified_at desc nulls last, source_entity_kind, source_id
-      )::bigint as rank,
-      source_entity_kind,
-      source_id,
-      source_version,
-      source_name,
-      source_modified_at,
-      source_team_id,
-      source_json,
-      matched_by,
-      matched_entity_table
-    from matched_rows
-    order by entity_rank, source_modified_at desc nulls last, source_entity_kind, source_id
-    limit $7
-  $sql$, array_to_string(branches, E'\nunion all\n'));
+      paged.rank,
+      paged.source_entity_kind,
+      paged.source_id,
+      paged.source_version,
+      private.dataset_json_display_name(paged.source_entity_kind, coalesce(%3$s)) as source_name,
+      paged.source_modified_at,
+      paged.source_team_id,
+      coalesce(%3$s) as source_json,
+      'json_uuid_scan'::text as matched_by,
+      case paged.source_entity_kind
+        when 'process' then 'public.processes'
+        when 'flow' then 'public.flows'
+        when 'lifecyclemodel' then 'public.lifecyclemodels'
+        when 'source' then 'public.sources'
+        when 'contact' then 'public.contacts'
+        when 'unitgroup' then 'public.unitgroups'
+        else 'public.flowproperties'
+      end as matched_entity_table
+    from paged
+    %2$s
+    order by paged.rank
+  $sql$, array_to_string(branches, E'\nunion all\n'), hydrate_joins, array_to_string(json_coalesce_parts, ', '));
 
   return query execute v_sql
     using normalized_data_source, effective_user_id, p_team_id_filter, p_state_code_filter,

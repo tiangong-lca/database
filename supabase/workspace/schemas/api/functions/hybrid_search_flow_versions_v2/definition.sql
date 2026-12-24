@@ -79,13 +79,6 @@ begin
       raise exception using errcode = '22023', message = 'invalid Next Flow Hybrid V2 request';
     end if;
     v_classification := v_filter -> 'classification';
-    select
-      coalesce(pg_catalog.array_agg(distinct pg_catalog.btrim(selected.item ->> 'code'))
-        filter (where selected.item ->> 'scope' = 'classification'), '{}'::text[]),
-      coalesce(pg_catalog.array_agg(distinct pg_catalog.btrim(selected.item ->> 'code'))
-        filter (where selected.item ->> 'scope' = 'elementary'), '{}'::text[])
-    into v_classification_codes, v_elementary_codes
-    from pg_catalog.jsonb_array_elements(v_classification) as selected(item);
   end if;
 
   -- Multi-system/path predicates run against each source before recall.
@@ -119,10 +112,9 @@ begin
       lexical_weight, semantic_weight, rrf_k, v_source,
       state_code_filter, team_id_filter
     ) as candidate
-  ), hydrated as materialized (
+  ), eligible as materialized (
     select
       source.id,
-      source.json,
       source.version,
       source.modified_at,
       source.team_id,
@@ -135,7 +127,7 @@ begin
       on source.id = fused.id
      and source.version::text = fused.version
     where (
-        (((v_source = 'tg' AND source.state_code = 100) OR (v_source = 'ex' AND source.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL))
+        (((v_source = 'tg' and source.state_code = 100) or (v_source = 'ex' and source.state_code = -1 and (select auth.uid()) is not null))
           and (team_id_filter is null or source.team_id = team_id_filter))
         or (v_source = 'co' and source.state_code = 200
           and (team_id_filter is null or source.team_id = team_id_filter))
@@ -145,7 +137,7 @@ begin
           and (state_code_filter is null or source.state_code = state_code_filter)
           and private.dataset_search_can_read_team_filter(team_id_filter, v_actor))
       )
-      and (v_residual = '{}'::jsonb or private.dataset_catalog_filter_matches(NULL, source.json, v_residual))
+      and (v_residual = '{}'::jsonb or private.dataset_catalog_filter_matches(null, source.json, v_residual))
       and (
         pg_catalog.cardinality(v_flow_types) = 0
         or source.json #>> '{flowDataSet,modellingAndValidation,LCIMethod,typeOfDataSet}' = any(v_flow_types)
@@ -156,37 +148,39 @@ begin
           source.json @> '{"flowDataSet":{"flowInformation":{"dataSetInformation":{"classificationInformation":{"common:elementaryFlowCategorization":{"common:category":[{"#text":"Emissions","@level":"0"}]}}}}}}'::jsonb
         )
       )
-      and (
-        (
-          pg_catalog.cardinality(v_classification_codes) = 0
-          and pg_catalog.cardinality(v_elementary_codes) = 0
-        )
-        or private.next_hybrid_json_codes_v2(
-          source.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}',
-          '@classId'
-        ) && v_classification_codes
-        or private.next_hybrid_json_codes_v2(
-          source.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}',
-          '@catId'
-        ) && v_elementary_codes
-      )
   ), counted as (
-    select hydrated.*, pg_catalog.count(*) over()::bigint as total_count
-    from hydrated
+    select eligible.*, pg_catalog.count(*) over()::bigint as total_count
+    from eligible
+  ), paged as materialized (
+    select
+      rows.id,
+      rows.version,
+      rows.modified_at,
+      rows.team_id,
+      rows.score,
+      rows.total_count,
+      rows.semantic_route,
+      rows.semantic_candidate_population,
+      rows.semantic_fallback_used
+    from counted as rows
+    order by rows.score desc, rows.id, rows.version desc
+    limit page_size offset (page_current - 1) * page_size
   )
   select
-    rows.id,
-    rows.json,
-    rows.version,
-    rows.modified_at,
-    rows.team_id,
-    rows.total_count,
-    rows.semantic_route,
-    rows.semantic_candidate_population,
-    rows.semantic_fallback_used
-  from counted as rows
-  order by rows.score desc, rows.id, rows.version desc
-  limit page_size offset (page_current - 1) * page_size;
+    paged.id,
+    payload.json,
+    paged.version,
+    paged.modified_at,
+    paged.team_id,
+    paged.total_count,
+    paged.semantic_route,
+    paged.semantic_candidate_population,
+    paged.semantic_fallback_used
+  from paged
+  join public.flows as payload
+    on payload.id = paged.id
+   and payload.version = paged.version
+  order by paged.score desc, paged.id, paged.version desc;
 end;
 $$;
 

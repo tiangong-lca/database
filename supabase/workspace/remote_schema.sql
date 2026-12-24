@@ -80,14 +80,19 @@ CREATE OR REPLACE FUNCTION "api"."_search_simple_dataset_latest"("p_table" "regc
 declare
   normalized_page_size bigint;
   normalized_page_current bigint;
+  normalized_data_source text;
   normalized_this_user_id uuid;
   exact_query_id uuid;
   filter_condition_jsonb jsonb;
   json_filter_clause text;
+  visibility_d text;
+  visibility_d2 text;
   v_sql text;
 begin
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
+  -- M3: Preserve exact literal data_source comparison (NULL/empty/'TG' return 0 rows).
+  normalized_data_source := data_source;
   normalized_this_user_id := case
     when coalesce(btrim(this_user_id) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', false)
       then btrim(this_user_id)::uuid
@@ -100,40 +105,49 @@ begin
   end;
   filter_condition_jsonb := coalesce(filter_condition, '{}'::jsonb);
   perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
-  json_filter_clause := case
-    when filter_condition_jsonb = '{}'::jsonb then ''
-    else 'and private.dataset_catalog_filter_matches(NULL, d.json, $8)'
-  end;
+
+  if normalized_data_source = 'my' and normalized_this_user_id is null then
+    return;
+  elsif normalized_data_source = 'te' and team_id_filter is null then
+    return;
+  elsif normalized_data_source = 'ex' and (select auth.uid()) is null then
+    return;
+  elsif normalized_data_source is null or normalized_data_source not in ('tg', 'ex', 'co', 'my', 'te') then
+    return;
+  end if;
 
   if exact_query_id is not null then
+    visibility_d := case normalized_data_source
+      when 'tg' then 'd.state_code = 100 and ($6 is null or d.team_id = $6)'
+      when 'ex' then 'd.state_code = -1 and (select auth.uid()) is not null and ($6 is null or d.team_id = $6)'
+      when 'co' then 'd.state_code = 200 and ($6 is null or d.team_id = $6)'
+      when 'my' then '$5 is not null and d.user_id = $5 and ($7 is null or d.state_code = $7)'
+      when 'te' then '$6 is not null and d.team_id = $6 and ($7 is null or d.state_code = $7)'
+    end;
+    visibility_d2 := replace(visibility_d, 'd.', 'd2.');
+    json_filter_clause := case
+      when filter_condition_jsonb = '{}'::jsonb then ''
+      else 'and private.dataset_catalog_filter_matches(null, d.json, $8)'
+    end;
+
     v_sql := format($sql$
       with matched_ids as (
         select d.id, 1.0::double precision as search_score
         from %1$s d
         where d.id = $1
-          and (
-            ((($4 = 'tg' AND d.state_code = 100) OR ($4 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($6 is null or d.team_id = $6))
-            or ($4 = 'co' and d.state_code = 200 and ($6 is null or d.team_id = $6))
-            or ($4 = 'my' and $5 is not null and d.user_id = $5 and ($7 is null or d.state_code = $7))
-            or ($4 = 'te' and $6 is not null and d.team_id = $6 and ($7 is null or d.state_code = $7))
-          )
-          %2$s
+          and (%2$s)
+          %3$s
         group by d.id
       ),
       latest_rows as (
-        select matched_ids.id, latest_row.json, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
+        select matched_ids.id, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
         from matched_ids
         join lateral (
-          select d2.json, d2.version, d2.modified_at, d2.team_id
+          select d2.version, d2.modified_at, d2.team_id
           from %1$s d2
           where d2.id = matched_ids.id
-            and (
-              ((($4 = 'tg' AND d2.state_code = 100) OR ($4 = 'ex' AND d2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($6 is null or d2.team_id = $6))
-              or ($4 = 'co' and d2.state_code = 200 and ($6 is null or d2.team_id = $6))
-              or ($4 = 'my' and $5 is not null and d2.user_id = $5 and ($7 is null or d2.state_code = $7))
-              or ($4 = 'te' and $6 is not null and d2.team_id = $6 and ($7 is null or d2.state_code = $7))
-            )
-          and (case when coalesce($8->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,d2.json,($8))) end)
+            and (%4$s)
+            and (case when coalesce($8 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, d2.json, $8) end)
           order by d2.version desc, d2.modified_at desc
           limit 1
         ) latest_row on true
@@ -141,30 +155,49 @@ begin
       counted_rows as (
         select latest_rows.*, count(*) over()::bigint as total_count
         from latest_rows
+      ),
+      paged_rows as materialized (
+        select 1::bigint as rank, counted_rows.id, counted_rows.version, counted_rows.modified_at,
+               counted_rows.team_id, counted_rows.total_count
+        from counted_rows
+        order by rank, counted_rows.id
+        limit $2
+        offset ($3 - 1) * $2
       )
-      select 1::bigint as rank, counted_rows.id, counted_rows.json, counted_rows.version, counted_rows.modified_at, counted_rows.team_id, counted_rows.total_count
-      from counted_rows
-      order by rank, counted_rows.id
-      limit $2
-      offset ($3 - 1) * $2
-    $sql$, p_table, json_filter_clause);
+      select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
+             paged_rows.modified_at, paged_rows.team_id, paged_rows.total_count
+      from paged_rows
+      join %1$s payload
+        on payload.id = paged_rows.id
+       and payload.version = paged_rows.version
+      order by paged_rows.rank, paged_rows.id
+    $sql$, p_table, visibility_d, json_filter_clause, visibility_d2);
 
     return query execute v_sql
       using exact_query_id, normalized_page_size, normalized_page_current,
-            data_source, normalized_this_user_id, team_id_filter, state_code_filter,
+            normalized_data_source, normalized_this_user_id, team_id_filter, state_code_filter,
             filter_condition_jsonb;
     return;
   end if;
 
+  visibility_d := case normalized_data_source
+    when 'tg' then 'd.state_code = 100 and ($7 is null or d.team_id = $7)'
+    when 'ex' then 'd.state_code = -1 and (select auth.uid()) is not null and ($7 is null or d.team_id = $7)'
+    when 'co' then 'd.state_code = 200 and ($7 is null or d.team_id = $7)'
+    when 'my' then '$6 is not null and d.user_id = $6 and ($8 is null or d.state_code = $8)'
+    when 'te' then '$7 is not null and d.team_id = $7 and ($8 is null or d.state_code = $8)'
+  end;
+  visibility_d2 := replace(visibility_d, 'd.', 'd2.');
   json_filter_clause := case
     when filter_condition_jsonb = '{}'::jsonb then ''
-    else 'and private.dataset_catalog_filter_matches(NULL, d.json, $2)'
+    else format('and exists (select 1 from %1$s df where df.id = d.id and df.version = d.version and private.dataset_catalog_filter_matches(null, df.json, $2))', p_table)
   end;
 
+  -- M1: Keep PGroonga as the sole predicate in text_matches so pgroonga_score() is preserved.
   v_sql := format($sql$
     with text_matches as materialized (
       select d.id,
-             d.json,
+             d.version,
              d.state_code,
              d.team_id,
              d.user_id,
@@ -175,30 +208,20 @@ begin
     matched_ids as (
       select d.id, max(d.search_score) as search_score
       from text_matches d
-      where (
-          ((($5 = 'tg' AND d.state_code = 100) OR ($5 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or d.team_id = $7))
-          or ($5 = 'co' and d.state_code = 200 and ($7 is null or d.team_id = $7))
-          or ($5 = 'my' and $6 is not null and d.user_id = $6 and ($8 is null or d.state_code = $8))
-          or ($5 = 'te' and $7 is not null and d.team_id = $7 and ($8 is null or d.state_code = $8))
-        )
-        %2$s
+      where (%2$s)
+        %3$s
       group by d.id
     ),
     latest_rows as (
-      select matched_ids.id, latest_row.json, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
+      select matched_ids.id, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
       from matched_ids
       join lateral (
-        select d2.json, d2.version, d2.modified_at, d2.team_id
+        select d2.version, d2.modified_at, d2.team_id
         from %1$s d2
         where d2.id = matched_ids.id
-          and (
-            ((($5 = 'tg' AND d2.state_code = 100) OR ($5 = 'ex' AND d2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or d2.team_id = $7))
-            or ($5 = 'co' and d2.state_code = 200 and ($7 is null or d2.team_id = $7))
-            or ($5 = 'my' and $6 is not null and d2.user_id = $6 and ($8 is null or d2.state_code = $8))
-            or ($5 = 'te' and $7 is not null and d2.team_id = $7 and ($8 is null or d2.state_code = $8))
-          )
-        and (case when coalesce($2->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,d2.json,($2))) end)
-          order by d2.version desc, d2.modified_at desc
+          and (%4$s)
+          and (case when coalesce($2 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, d2.json, $2) end)
+        order by d2.version desc, d2.modified_at desc
         limit 1
       ) latest_row on true
     ),
@@ -210,17 +233,27 @@ begin
       select rank() over (order by counted_rows.search_score desc, counted_rows.modified_at desc, counted_rows.id)::bigint as rank,
              counted_rows.*
       from counted_rows
+    ),
+    paged_rows as materialized (
+      select ranked_rows.rank, ranked_rows.id, ranked_rows.version, ranked_rows.modified_at,
+             ranked_rows.team_id, ranked_rows.total_count
+      from ranked_rows
+      order by ranked_rows.rank, ranked_rows.id
+      limit $3
+      offset ($4 - 1) * $3
     )
-    select ranked_rows.rank, ranked_rows.id, ranked_rows.json, ranked_rows.version, ranked_rows.modified_at, ranked_rows.team_id, ranked_rows.total_count
-    from ranked_rows
-    order by ranked_rows.rank, ranked_rows.id
-    limit $3
-    offset ($4 - 1) * $3
-  $sql$, p_table, json_filter_clause);
+    select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
+           paged_rows.modified_at, paged_rows.team_id, paged_rows.total_count
+    from paged_rows
+    join %1$s payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
+    order by paged_rows.rank, paged_rows.id
+  $sql$, p_table, visibility_d, json_filter_clause, visibility_d2);
 
   return query execute v_sql
     using query_text, filter_condition_jsonb, normalized_page_size, normalized_page_current,
-          data_source, normalized_this_user_id, team_id_filter, state_code_filter;
+          normalized_data_source, normalized_this_user_id, team_id_filter, state_code_filter;
 end;
 $_$;
 
@@ -20039,7 +20072,7 @@ BEGIN
 
   IF filter_condition_jsonb = '{}'::jsonb
     AND flow_type IS NULL
-    AND as_input IS NULL
+    AND NOT coalesce(as_input, false)
     AND jsonb_array_length(classification_filter) = 0
   THEN
     RETURN QUERY
@@ -22187,13 +22220,6 @@ begin
       raise exception using errcode = '22023', message = 'invalid Next Flow Hybrid V2 request';
     end if;
     v_classification := v_filter -> 'classification';
-    select
-      coalesce(pg_catalog.array_agg(distinct pg_catalog.btrim(selected.item ->> 'code'))
-        filter (where selected.item ->> 'scope' = 'classification'), '{}'::text[]),
-      coalesce(pg_catalog.array_agg(distinct pg_catalog.btrim(selected.item ->> 'code'))
-        filter (where selected.item ->> 'scope' = 'elementary'), '{}'::text[])
-    into v_classification_codes, v_elementary_codes
-    from pg_catalog.jsonb_array_elements(v_classification) as selected(item);
   end if;
 
   -- Multi-system/path predicates run against each source before recall.
@@ -22227,10 +22253,9 @@ begin
       lexical_weight, semantic_weight, rrf_k, v_source,
       state_code_filter, team_id_filter
     ) as candidate
-  ), hydrated as materialized (
+  ), eligible as materialized (
     select
       source.id,
-      source.json,
       source.version,
       source.modified_at,
       source.team_id,
@@ -22243,7 +22268,7 @@ begin
       on source.id = fused.id
      and source.version::text = fused.version
     where (
-        (((v_source = 'tg' AND source.state_code = 100) OR (v_source = 'ex' AND source.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL))
+        (((v_source = 'tg' and source.state_code = 100) or (v_source = 'ex' and source.state_code = -1 and (select auth.uid()) is not null))
           and (team_id_filter is null or source.team_id = team_id_filter))
         or (v_source = 'co' and source.state_code = 200
           and (team_id_filter is null or source.team_id = team_id_filter))
@@ -22253,7 +22278,7 @@ begin
           and (state_code_filter is null or source.state_code = state_code_filter)
           and private.dataset_search_can_read_team_filter(team_id_filter, v_actor))
       )
-      and (v_residual = '{}'::jsonb or private.dataset_catalog_filter_matches(NULL, source.json, v_residual))
+      and (v_residual = '{}'::jsonb or private.dataset_catalog_filter_matches(null, source.json, v_residual))
       and (
         pg_catalog.cardinality(v_flow_types) = 0
         or source.json #>> '{flowDataSet,modellingAndValidation,LCIMethod,typeOfDataSet}' = any(v_flow_types)
@@ -22264,37 +22289,39 @@ begin
           source.json @> '{"flowDataSet":{"flowInformation":{"dataSetInformation":{"classificationInformation":{"common:elementaryFlowCategorization":{"common:category":[{"#text":"Emissions","@level":"0"}]}}}}}}'::jsonb
         )
       )
-      and (
-        (
-          pg_catalog.cardinality(v_classification_codes) = 0
-          and pg_catalog.cardinality(v_elementary_codes) = 0
-        )
-        or private.next_hybrid_json_codes_v2(
-          source.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}',
-          '@classId'
-        ) && v_classification_codes
-        or private.next_hybrid_json_codes_v2(
-          source.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}',
-          '@catId'
-        ) && v_elementary_codes
-      )
   ), counted as (
-    select hydrated.*, pg_catalog.count(*) over()::bigint as total_count
-    from hydrated
+    select eligible.*, pg_catalog.count(*) over()::bigint as total_count
+    from eligible
+  ), paged as materialized (
+    select
+      rows.id,
+      rows.version,
+      rows.modified_at,
+      rows.team_id,
+      rows.score,
+      rows.total_count,
+      rows.semantic_route,
+      rows.semantic_candidate_population,
+      rows.semantic_fallback_used
+    from counted as rows
+    order by rows.score desc, rows.id, rows.version desc
+    limit page_size offset (page_current - 1) * page_size
   )
   select
-    rows.id,
-    rows.json,
-    rows.version,
-    rows.modified_at,
-    rows.team_id,
-    rows.total_count,
-    rows.semantic_route,
-    rows.semantic_candidate_population,
-    rows.semantic_fallback_used
-  from counted as rows
-  order by rows.score desc, rows.id, rows.version desc
-  limit page_size offset (page_current - 1) * page_size;
+    paged.id,
+    payload.json,
+    paged.version,
+    paged.modified_at,
+    paged.team_id,
+    paged.total_count,
+    paged.semantic_route,
+    paged.semantic_candidate_population,
+    paged.semantic_fallback_used
+  from paged
+  join public.flows as payload
+    on payload.id = paged.id
+   and payload.version = paged.version
+  order by paged.score desc, paged.id, paged.version desc;
 end;
 $$;
 
@@ -23031,10 +23058,9 @@ begin
       '{}'::text[], '{}'::text[], match_threshold, lexical_weight,
       semantic_weight, rrf_k, v_source, state_code_filter, team_id_filter
     ) as candidate
-  ), hydrated as materialized (
+  ), eligible as materialized (
     select
       source.id,
-      source.json,
       source.version,
       source.modified_at,
       source.model_id,
@@ -23049,7 +23075,7 @@ begin
       on source.id = fused.id
      and source.version::text = fused.version
     where (
-        (((v_source = 'tg' AND source.state_code = 100) OR (v_source = 'ex' AND source.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL))
+        (((v_source = 'tg' and source.state_code = 100) or (v_source = 'ex' and source.state_code = -1 and (select auth.uid()) is not null))
           and (team_id_filter is null or source.team_id = team_id_filter))
         or (v_source = 'co' and source.state_code = 200
           and (team_id_filter is null or source.team_id = team_id_filter))
@@ -23059,30 +23085,48 @@ begin
           and (state_code_filter is null or source.state_code = state_code_filter)
           and private.dataset_search_can_read_team_filter(team_id_filter, v_actor))
       )
-      and (filter_condition = '{}'::jsonb or private.dataset_catalog_filter_matches(NULL, source.json, filter_condition))
+      and (filter_condition = '{}'::jsonb or private.dataset_catalog_filter_matches(null, source.json, filter_condition))
       and (
         v_process_type is null
         or source.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = v_process_type
       )
   ), counted as (
-    select hydrated.*, pg_catalog.count(*) over()::bigint as total_count
-    from hydrated
+    select eligible.*, pg_catalog.count(*) over()::bigint as total_count
+    from eligible
+  ), paged as materialized (
+    select
+      rows.id,
+      rows.version,
+      rows.modified_at,
+      rows.model_id,
+      rows.model_version,
+      rows.team_id,
+      rows.score,
+      rows.total_count,
+      rows.semantic_route,
+      rows.semantic_candidate_population,
+      rows.semantic_fallback_used
+    from counted as rows
+    order by rows.score desc, rows.id, rows.version desc
+    limit page_size offset (page_current - 1) * page_size
   )
   select
-    rows.id,
-    rows.json,
-    rows.version,
-    rows.modified_at,
-    rows.model_id,
-    rows.model_version,
-    rows.team_id,
-    rows.total_count,
-    rows.semantic_route,
-    rows.semantic_candidate_population,
-    rows.semantic_fallback_used
-  from counted as rows
-  order by rows.score desc, rows.id, rows.version desc
-  limit page_size offset (page_current - 1) * page_size;
+    paged.id,
+    payload.json,
+    paged.version,
+    paged.modified_at,
+    paged.model_id,
+    paged.model_version,
+    paged.team_id,
+    paged.total_count,
+    paged.semantic_route,
+    paged.semantic_candidate_population,
+    paged.semantic_fallback_used
+  from paged
+  join public.processes as payload
+    on payload.id = paged.id
+   and payload.version = paged.version
+  order by paged.score desc, paged.id, paged.version desc;
 end;
 $$;
 
@@ -23392,7 +23436,7 @@ BEGIN
   RETURN QUERY
   SELECT cgs2.cg
   FROM (
-  select
+  select 
 		cgs1.file_name,
 	  cgs1.cg->>'@dataType' as cg_type,
       jsonb_array_elements(cgs1.cg -> 'category') AS cg
@@ -24873,7 +24917,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_is_current_user_in_roles"("p_team_id" "
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $$
 	-- 增加空数组判断：空数组直接返回 false
-    SELECT CASE
+    SELECT CASE 
         WHEN cardinality(p_roles_to_check) = 0 THEN false  -- cardinality() 获取数组长度
 		-- 核心逻辑：用 EXISTS 判断是否存在匹配记录，效率更高（无需聚合，找到即返回）
         ELSE EXISTS (
@@ -24992,7 +25036,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_insert"("_user_id" "uuid", "_team
     (
         -- 验证当前用户创建团队时，是否为自己分配owner角色，且团队ID未被使用
         ((
-            (_user_id = auth.uid() AND _role = 'owner' AND
+            (_user_id = auth.uid() AND _role = 'owner' AND 
             EXISTS (
                 SELECT 1
                 FROM private.roles r
@@ -25002,7 +25046,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_insert"("_user_id" "uuid", "_team
         OR
         -- 验证当前用户是否为团队管理员或拥有者，邀请的用户角色是否为is_invited角色
         ((
-            _role = 'is_invited' AND
+            _role = 'is_invited' AND 
             EXISTS (
                 SELECT 1
                 FROM private.roles r
@@ -25064,7 +25108,7 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_select"("_team_id" "uuid", "_role
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions'
     AS $$
   SELECT (
-	-- 验证当前用户是否为团队成员（非拒绝状态）
+  	-- 验证当前用户是否为团队成员（非拒绝状态）
     EXISTS (
 		select 1 from private.roles r0
 		where r0.user_id = auth.uid() and r0.team_id = _team_id and r0.role <> 'rejected')
@@ -25094,22 +25138,22 @@ CREATE OR REPLACE FUNCTION "api"."policy_roles_update"("_user_id" "uuid", "_team
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions'
     AS $$
   SELECT (
-	-- 验证当前用户是否为团队拥有者或管理员
+  	-- 验证当前用户是否为团队拥有者或管理员
 	(
-	EXISTS (
+  	EXISTS (
 		select 1 from private.roles r0
 		where r0.user_id = auth.uid() and r0.team_id = _team_id and (r0.role ='admin' or r0.role='owner'))
 	and
 	(
 	-- 切换admin和member
-	((_role = 'admin' or _role = 'member') and
+	((_role = 'admin' or _role = 'member') and 
 	  EXISTS (
 		SELECT 1
 		FROM private.roles r1
 		WHERE r1.user_id = _user_id and r1.team_id = _team_id and (r1.role = 'admin' or r1.role = 'member')))
-	or
+	or 
 	-- 重新邀请已经拒绝的用户
-	(_role = 'is_invited' and
+	(_role = 'is_invited' and 
 		EXISTS (
 			SELECT 1
 			FROM private.roles r2
@@ -33114,64 +33158,211 @@ CREATE OR REPLACE FUNCTION "api"."query_dataset_catalog"("p_dataset_kind" "text"
     SET "statement_timeout" TO '20s'
     AS $_$
 declare
-  kind text := lower(btrim(p_dataset_kind)); source text := lower(btrim(p_data_source));
+  kind text := lower(btrim(p_dataset_kind));
+  source text := lower(btrim(p_data_source));
   actor uuid := private.dataset_search_effective_user_id('');
-  team_allowed boolean := private.dataset_search_can_read_team_filter(p_team_id,actor);
-  relation regclass; model_select text := 'null::uuid as model_id,null::character(9) as model_version';
-  filter_json jsonb := coalesce(p_filter_condition,'{}'::jsonb); offset_rows bigint;
-  selection text; sql_query text;
+  team_allowed boolean := private.dataset_search_can_read_team_filter(p_team_id, actor);
+  relation regclass;
+  model_select text := 'null::uuid as model_id, null::character(9) as model_version';
+  filter_json jsonb := coalesce(p_filter_condition, '{}'::jsonb);
+  filter_residual jsonb;
+  filter_check jsonb;
+  has_json_filter boolean := false;
+  has_dataset_id boolean := false;
+  flow_type text;
+  flow_type_array text[];
+  offset_rows bigint;
+  extra_pred text := '';
+  matching_sql text;
+  selection text;
+  sql_query text;
 begin
-  relation := case kind when 'process' then 'public.processes'::regclass when 'flow' then 'public.flows'::regclass
-    when 'lifecyclemodel' then 'public.lifecyclemodels'::regclass when 'contact' then 'public.contacts'::regclass
-    when 'source' then 'public.sources'::regclass when 'unitgroup' then 'public.unitgroups'::regclass
-    when 'flowproperty' then 'public.flowproperties'::regclass else null end;
-  if relation is null or source not in ('tg','co','my','te','ex','all_data') or source is null then
-    raise exception using errcode='22023',message='unsupported dataset kind or data source';
+  relation := case kind
+    when 'process' then 'public.processes'::regclass
+    when 'flow' then 'public.flows'::regclass
+    when 'lifecyclemodel' then 'public.lifecyclemodels'::regclass
+    when 'contact' then 'public.contacts'::regclass
+    when 'source' then 'public.sources'::regclass
+    when 'unitgroup' then 'public.unitgroups'::regclass
+    when 'flowproperty' then 'public.flowproperties'::regclass
+    else null
+  end;
+  if relation is null or source not in ('tg', 'co', 'my', 'te', 'ex', 'all_data') or source is null then
+    raise exception using errcode = '22023', message = 'unsupported dataset kind or data source';
   end if;
   if p_page_size is null or p_page_size not between 1 and 100 or p_page_current is null or p_page_current < 1 then
-    raise exception using errcode='22023',message='invalid dataset pagination';
+    raise exception using errcode = '22023', message = 'invalid dataset pagination';
   end if;
-  offset_rows := (p_page_current::bigint-1)*p_page_size;
-  if offset_rows > 2147483647 then raise exception using errcode='22023',message='dataset page offset is too large'; end if;
-  if p_version_scope is null or p_version_scope not in ('latest','all') then
-    raise exception using errcode='22023',message='version scope must be latest or all';
+  offset_rows := (p_page_current::bigint - 1) * p_page_size;
+  if offset_rows > 2147483647 then
+    raise exception using errcode = '22023', message = 'dataset page offset is too large';
   end if;
-  if p_sort_by is null or p_sort_by not in ('id','version','created_at','modified_at')
-    or p_sort_direction is null or p_sort_direction not in ('asc','desc') then
-    raise exception using errcode='22023',message='invalid dataset sort';
+  if p_version_scope is null or p_version_scope not in ('latest', 'all') then
+    raise exception using errcode = '22023', message = 'version scope must be latest or all';
+  end if;
+  if p_sort_by is null or p_sort_by not in ('id', 'version', 'created_at', 'modified_at')
+    or p_sort_direction is null or p_sort_direction not in ('asc', 'desc') then
+    raise exception using errcode = '22023', message = 'invalid dataset sort';
   end if;
   perform private.dataset_catalog_filter_validate(filter_json);
-  if filter_json ? 'sourceEntityKinds' then raise exception using errcode='22023',message='sourceEntityKinds requires the UUID route'; end if;
-  if kind not in ('flow','all') and exists(select 1 from jsonb_array_elements(coalesce(filter_json->'classification','[]'::jsonb)) selected where selected->>'scope'='elementary') then
-    raise exception using errcode='22023',message='elementary classification requires Flow data';
+  if filter_json ? 'sourceEntityKinds' then
+    raise exception using errcode = '22023', message = 'sourceEntityKinds requires the UUID route';
   end if;
-  if (source in ('my','te','ex','all_data') or p_owner_draft_only) and actor is null then return; end if;
-  if source='te' and (p_team_id is null or not team_allowed) then return; end if;
-  if kind='process' then model_select := 'd.model_id,d.model_version'; end if;
-  selection := case p_version_scope when 'all' then 'select * from matching' else
-    'select distinct on (id) * from matching order by id,version desc,modified_at desc' end;
+  if kind not in ('flow', 'all') and exists (
+    select 1
+    from jsonb_array_elements(coalesce(filter_json -> 'classification', '[]'::jsonb)) selected
+    where selected ->> 'scope' = 'elementary'
+  ) then
+    raise exception using errcode = '22023', message = 'elementary classification requires Flow data';
+  end if;
+  if p_owner_draft_only is null then
+    return;
+  end if;
+  if (source in ('my', 'te', 'ex', 'all_data') or p_owner_draft_only) and actor is null then
+    return;
+  end if;
+  if source = 'te' and (p_team_id is null or not team_allowed) then
+    return;
+  end if;
+
+  has_dataset_id := filter_json ? 'datasetId';
+  filter_residual := filter_json - 'datasetId';
+  filter_check := filter_residual;
+  if filter_check ? 'classification' then
+    if jsonb_array_length(filter_check -> 'classification') > 0 then
+      has_json_filter := true;
+    end if;
+    filter_check := filter_check - 'classification';
+  end if;
+  if filter_check ? 'flowReference' then
+    has_json_filter := true;
+    filter_check := filter_check - 'flowReference';
+  end if;
+  if kind = 'process' and filter_check ? 'typeOfDataSet' then
+    if coalesce(nullif(btrim(filter_check ->> 'typeOfDataSet'), ''), 'all') <> 'all' then
+      has_json_filter := true;
+    end if;
+    filter_check := filter_check - 'typeOfDataSet';
+  elsif kind = 'flow' then
+    if filter_check ? 'flowType' then
+      flow_type := nullif(btrim(filter_check ->> 'flowType'), '');
+      if flow_type is not null then
+        has_json_filter := true;
+        flow_type_array := string_to_array(flow_type, ',');
+      end if;
+      filter_check := filter_check - 'flowType';
+    end if;
+    if filter_check ? 'asInput' then
+      if coalesce(nullif(btrim(filter_check ->> 'asInput'), ''), 'false')::boolean then
+        has_json_filter := true;
+      end if;
+      filter_check := filter_check - 'asInput';
+    end if;
+  end if;
+  if filter_check <> '{}'::jsonb then
+    has_json_filter := true;
+  end if;
+
+  if has_dataset_id then
+    extra_pred := extra_pred || ' and d.id = ($6 ->> ''datasetId'')::uuid';
+  end if;
+  if flow_type_array is not null then
+    extra_pred := extra_pred || ' and (d.json -> ''flowDataSet'' -> ''modellingAndValidation'' -> ''LCIMethod'' ->> ''typeOfDataSet'') = any($10)';
+  end if;
+  if has_json_filter then
+    extra_pred := extra_pred || format(' and private.dataset_catalog_filter_matches(%L, d.json, $6 - ''datasetId'')', kind);
+  end if;
+
+  if p_owner_draft_only then
+    matching_sql := format($q$
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where d.state_code = 100 %2$s
+      union all
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where d.user_id = $2 and d.state_code = 0 %2$s
+    $q$, relation, extra_pred);
+  elsif source = 'all_data' then
+    matching_sql := format($q$
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where d.state_code = 100 and ($4 is null or d.state_code = $4) %2$s
+      union all
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where d.user_id = $2 and d.state_code is distinct from 100 and ($4 is null or d.state_code = $4) %2$s
+    $q$, relation, extra_pred);
+  elsif source = 'tg' then
+    matching_sql := format($q$
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where d.state_code = 100 and ($3 is null or d.team_id = $3) %2$s
+    $q$, relation, extra_pred);
+  elsif source = 'co' then
+    matching_sql := format($q$
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where d.state_code = 200 and ($3 is null or d.team_id = $3) %2$s
+    $q$, relation, extra_pred);
+  elsif source = 'my' then
+    matching_sql := format($q$
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where d.user_id = $2 and ($4 is null or d.state_code = $4) %2$s
+    $q$, relation, extra_pred);
+  elsif source = 'te' then
+    matching_sql := format($q$
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where $5 and d.team_id = $3 and ($4 is null or d.state_code = $4) %2$s
+    $q$, relation, extra_pred);
+  else
+    matching_sql := format($q$
+      select d.id, d.version, d.modified_at, d.created_at, d.state_code, d.team_id
+      from %1$s d
+      where d.state_code = -1 and $2 is not null and ($3 is null or d.team_id = $3) %2$s
+    $q$, relation, extra_pred);
+  end if;
+
+  if kind = 'process' then
+    model_select := 'payload.model_id, payload.model_version';
+  end if;
+  selection := case p_version_scope
+    when 'all' then 'select * from matching'
+    else 'select distinct on (id) * from matching order by id, version desc, modified_at desc'
+  end;
+
   sql_query := format($query$
     with matching as (
-      select d.id,d.json,d.version,d.modified_at,d.created_at,d.state_code,d.team_id,%2$s
-      from %1$s d
-      where (
-        ($7 and (d.state_code=100 or (d.user_id=$2 and d.state_code=0)))
-        or (not $7 and (
-          ($1='tg' and d.state_code=100 and ($3 is null or d.team_id=$3))
-          or ($1='co' and d.state_code=200 and ($3 is null or d.team_id=$3))
-          or ($1='my' and d.user_id=$2 and ($4 is null or d.state_code=$4))
-          or ($1='all_data' and (d.state_code=100 or d.user_id=$2) and ($4 is null or d.state_code=$4))
-          or ($1='te' and $5 and d.team_id=$3 and ($4 is null or d.state_code=$4))
-          or ($1='ex' and d.state_code=-1 and $2 is not null and ($3 is null or d.team_id=$3))
-        )))
-        and (not $6 ? 'datasetId' or d.id=($6->>'datasetId')::uuid)
-        and private.dataset_catalog_filter_matches(%3$L,d.json,$6 - 'datasetId')
-    ), selected as (%4$s), counted as (
-      select selected.*,count(*) over()::bigint as total_count from selected
-    ) select id,json,version,modified_at,created_at,state_code,team_id,model_id,model_version,total_count
-      from counted order by %5$I %6$s nulls last,id,version desc limit $8 offset $9
-  $query$,relation,model_select,kind,selection,p_sort_by,p_sort_direction);
-  return query execute sql_query using source,actor,p_team_id,p_state_code,team_allowed,filter_json,p_owner_draft_only,p_page_size,offset_rows;
+      %1$s
+    ),
+    selected as (
+      %2$s
+    ),
+    counted as (
+      select selected.*, count(*) over()::bigint as total_count
+      from selected
+    ),
+    paged as materialized (
+      select counted.id, counted.version, counted.modified_at, counted.created_at,
+             counted.state_code, counted.team_id, counted.total_count
+      from counted
+      order by counted.%3$I %4$s nulls last, counted.id, counted.version desc
+      limit $8 offset $9
+    )
+    select payload.id, payload.json, payload.version, payload.modified_at, payload.created_at,
+           payload.state_code, payload.team_id, %5$s, paged.total_count
+    from paged
+    join %6$s payload
+      on payload.id = paged.id
+     and payload.version = paged.version
+    order by paged.%3$I %4$s nulls last, paged.id, paged.version desc
+  $query$, matching_sql, selection, p_sort_by, p_sort_direction, model_select, relation);
+
+  return query execute sql_query
+    using source, actor, p_team_id, p_state_code, team_allowed, filter_json,
+          p_owner_draft_only, p_page_size, offset_rows, flow_type_array;
 end;
 $_$;
 
@@ -33286,75 +33477,328 @@ CREATE OR REPLACE FUNCTION "api"."search_dataset_uuid_mentions_page"("p_dataset_
     SET "statement_timeout" TO '20s'
     AS $_$
 declare
-  kind text := lower(btrim(p_dataset_kind)); source text := lower(btrim(p_data_source));
+  kind text := lower(btrim(p_dataset_kind));
+  source text := lower(btrim(p_data_source));
   actor uuid := private.dataset_search_effective_user_id('');
-  team_allowed boolean := private.dataset_search_can_read_team_filter(p_team_id,actor);
-  relation regclass; filter_json jsonb := coalesce(p_filter_condition,'{}'::jsonb); offset_rows bigint;
-  selection text; sql_query text; source_sql text;
+  team_allowed boolean := private.dataset_search_can_read_team_filter(p_team_id, actor);
+  relation regclass;
+  filter_json jsonb := coalesce(p_filter_condition, '{}'::jsonb);
+  filter_residual jsonb;
+  filter_check jsonb;
+  has_dataset_id boolean := false;
+  has_json_filter boolean := false;
+  offset_rows bigint;
+  entry record;
+  branches text[] := array[]::text[];
+  hydrate_joins text := '';
+  json_coalesce_parts text[] := array[]::text[];
+  vis_sql text;
+  id_pred text := '';
+  branch_sql text;
+  sql_query text;
+  selected_kinds text[] := array[]::text[];
+  filter_expr text;
 begin
-  relation := case kind when 'process' then 'public.processes'::regclass when 'flow' then 'public.flows'::regclass
-    when 'lifecyclemodel' then 'public.lifecyclemodels'::regclass when 'contact' then 'public.contacts'::regclass
-    when 'source' then 'public.sources'::regclass when 'unitgroup' then 'public.unitgroups'::regclass
-    when 'flowproperty' then 'public.flowproperties'::regclass else null end;
-  if kind is null or (relation is null and kind <> 'all') or source not in ('tg','co','my','te','ex','all_data') or source is null or p_uuid is null then
-    raise exception using errcode='22023',message='unsupported UUID mention query';
+  relation := case kind
+    when 'process' then 'public.processes'::regclass
+    when 'flow' then 'public.flows'::regclass
+    when 'lifecyclemodel' then 'public.lifecyclemodels'::regclass
+    when 'contact' then 'public.contacts'::regclass
+    when 'source' then 'public.sources'::regclass
+    when 'unitgroup' then 'public.unitgroups'::regclass
+    when 'flowproperty' then 'public.flowproperties'::regclass
+    else null
+  end;
+  if kind is null or (relation is null and kind <> 'all') or source not in ('tg', 'co', 'my', 'te', 'ex', 'all_data') or source is null or p_uuid is null then
+    raise exception using errcode = '22023', message = 'unsupported UUID mention query';
   end if;
-  if p_page_size is null or p_page_size not between 1 and 100 or p_page_current is null or p_page_current<1 then
-    raise exception using errcode='22023',message='invalid dataset pagination';
+  if p_page_size is null or p_page_size not between 1 and 100 or p_page_current is null or p_page_current < 1 then
+    raise exception using errcode = '22023', message = 'invalid dataset pagination';
   end if;
-  offset_rows := (p_page_current::bigint-1)*p_page_size;
-  if offset_rows>2147483647 then raise exception using errcode='22023',message='dataset page offset is too large'; end if;
-  if p_version_scope is null or p_version_scope not in ('latest','all') then
-    raise exception using errcode='22023',message='version scope must be latest or all';
+  offset_rows := (p_page_current::bigint - 1) * p_page_size;
+  if offset_rows > 2147483647 then
+    raise exception using errcode = '22023', message = 'dataset page offset is too large';
   end if;
-  if p_sort_by is null or p_sort_by not in ('id','version','created_at','modified_at')
-    or p_sort_direction is null or p_sort_direction not in ('asc','desc') then
-    raise exception using errcode='22023',message='invalid dataset sort';
+  if p_version_scope is null or p_version_scope not in ('latest', 'all') then
+    raise exception using errcode = '22023', message = 'version scope must be latest or all';
+  end if;
+  if p_sort_by is null or p_sort_by not in ('id', 'version', 'created_at', 'modified_at')
+    or p_sort_direction is null or p_sort_direction not in ('asc', 'desc') then
+    raise exception using errcode = '22023', message = 'invalid dataset sort';
   end if;
   perform private.dataset_catalog_filter_validate(filter_json);
-  if kind not in ('flow','all') and exists(select 1 from jsonb_array_elements(coalesce(filter_json->'classification','[]'::jsonb)) selected where selected->>'scope'='elementary') then
-    raise exception using errcode='22023',message='elementary classification requires Flow data';
+  if kind not in ('flow', 'all') and exists (
+    select 1
+    from jsonb_array_elements(coalesce(filter_json -> 'classification', '[]'::jsonb)) selected
+    where selected ->> 'scope' = 'elementary'
+  ) then
+    raise exception using errcode = '22023', message = 'elementary classification requires Flow data';
   end if;
-  if (source in ('my','te','ex','all_data') or p_owner_draft_only) and actor is null then return; end if;
-  if source='te' and (p_team_id is null or not team_allowed) then return; end if;
-  selection := case p_version_scope when 'all' then 'select * from visible' else
-    'select distinct on (source_kind,id) * from visible order by source_kind,id,version desc,modified_at desc' end;
-  -- Enumerate a fixed allowlist, never caller-supplied relation text. Each branch
-  -- projects only common fields so different table layouts remain compatible.
-  if kind = 'all' then
-    select string_agg(format('select %L::text as source_kind,id,json,version,modified_at,created_at,team_id,user_id,state_code from public.%I',entry.kind,entry.table_name),' union all ' order by entry.position)
-    into source_sql from (values ('process','processes',1),('flow','flows',2),('lifecyclemodel','lifecyclemodels',3),
-      ('source','sources',4),('contact','contacts',5),('unitgroup','unitgroups',6),('flowproperty','flowproperties',7)) entry(kind,table_name,position);
-  else
-    source_sql := format('select %L::text as source_kind,id,json,version,modified_at,created_at,team_id,user_id,state_code from %s',kind,relation);
+  if p_owner_draft_only is null then
+    return;
   end if;
+  if (source in ('my', 'te', 'ex', 'all_data') or p_owner_draft_only) and actor is null then
+    return;
+  end if;
+  if source = 'te' and (p_team_id is null or not team_allowed) then
+    return;
+  end if;
+
+  has_dataset_id := filter_json ? 'datasetId';
+  if has_dataset_id then
+    id_pred := ' and d.id = ($6 ->> ''datasetId'')::uuid';
+  end if;
+  filter_residual := filter_json - 'datasetId' - 'sourceEntityKinds';
+
+  if filter_json ? 'sourceEntityKinds' then
+    select coalesce(array_agg(distinct item #>> '{}'), array[]::text[])
+    into selected_kinds
+    from jsonb_array_elements(filter_json -> 'sourceEntityKinds') item;
+    if kind <> 'all' and not (kind = any(selected_kinds)) then
+      return;
+    end if;
+  end if;
+
+  -- Enumerate only the fixed allowlist of dataset tables, pruned by kind / sourceEntityKinds.
+  for entry in
+    select t.entity_kind as kind, t.table_name, t.alias_name, t.pos
+    from (values
+      ('process', 'processes', 'h_process', 1),
+      ('flow', 'flows', 'h_flow', 2),
+      ('lifecyclemodel', 'lifecyclemodels', 'h_lifecyclemodel', 3),
+      ('source', 'sources', 'h_source', 4),
+      ('contact', 'contacts', 'h_contact', 5),
+      ('unitgroup', 'unitgroups', 'h_unitgroup', 6),
+      ('flowproperty', 'flowproperties', 'h_flowproperty', 7)
+    ) t(entity_kind, table_name, alias_name, pos)
+    where (kind = 'all' and (cardinality(selected_kinds) = 0 or t.entity_kind = any(selected_kinds)))
+       or (kind <> 'all' and t.entity_kind = kind)
+    order by t.pos
+  loop
+    -- H2: Evaluate no-op/effective filters per actual entity kind so cross-kind keys stay active.
+    has_json_filter := false;
+    filter_check := filter_residual;
+    if filter_check ? 'classification' then
+      if jsonb_array_length(filter_check -> 'classification') > 0 then
+        has_json_filter := true;
+      end if;
+      filter_check := filter_check - 'classification';
+    end if;
+    if filter_check ? 'flowReference' then
+      has_json_filter := true;
+      filter_check := filter_check - 'flowReference';
+    end if;
+    if entry.kind = 'process' and filter_check ? 'typeOfDataSet' then
+      if coalesce(nullif(btrim(filter_check ->> 'typeOfDataSet'), ''), 'all') <> 'all' then
+        has_json_filter := true;
+      end if;
+      filter_check := filter_check - 'typeOfDataSet';
+    elsif entry.kind = 'flow' then
+      if filter_check ? 'flowType' then
+        if nullif(btrim(filter_check ->> 'flowType'), '') is not null then
+          has_json_filter := true;
+        end if;
+        filter_check := filter_check - 'flowType';
+      end if;
+      if filter_check ? 'asInput' then
+        if coalesce(nullif(btrim(filter_check ->> 'asInput'), ''), 'false')::boolean then
+          has_json_filter := true;
+        end if;
+        filter_check := filter_check - 'asInput';
+      end if;
+    end if;
+    if filter_check <> '{}'::jsonb then
+      has_json_filter := true;
+    end if;
+
+    filter_expr := case
+      when has_json_filter then format(' and private.dataset_catalog_filter_matches(%L, src.json, $6 - ''datasetId'' - ''sourceEntityKinds'')', entry.kind)
+      else ''
+    end;
+
+    -- M5: For 'all', apply json ILIKE + filter directly on d without a self-join.
+    -- For 'latest', use offset 0 fence on key-only DISTINCT ON so Postgres cannot push ILIKE ahead of dedup.
+    if p_version_scope = 'latest' then
+      if p_owner_draft_only then
+        vis_sql := format($v$
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where d.state_code = 100 %2$s
+          union all
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where d.user_id = $2 and d.state_code = 0 %2$s
+        $v$, entry.table_name, id_pred);
+      elsif source = 'all_data' then
+        vis_sql := format($v$
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where d.state_code = 100 and ($4 is null or d.state_code = $4) %2$s
+          union all
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where d.user_id = $2 and d.state_code is distinct from 100 and ($4 is null or d.state_code = $4) %2$s
+        $v$, entry.table_name, id_pred);
+      elsif source = 'tg' then
+        vis_sql := format($v$
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where d.state_code = 100 and ($3 is null or d.team_id = $3) %2$s
+        $v$, entry.table_name, id_pred);
+      elsif source = 'co' then
+        vis_sql := format($v$
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where d.state_code = 200 and ($3 is null or d.team_id = $3) %2$s
+        $v$, entry.table_name, id_pred);
+      elsif source = 'my' then
+        vis_sql := format($v$
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where d.user_id = $2 and ($4 is null or d.state_code = $4) %2$s
+        $v$, entry.table_name, id_pred);
+      elsif source = 'te' then
+        vis_sql := format($v$
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where $5 and d.team_id = $3 and ($4 is null or d.state_code = $4) %2$s
+        $v$, entry.table_name, id_pred);
+      else
+        vis_sql := format($v$
+          select d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%1$I d
+          where d.state_code = -1 and $2 is not null and ($3 is null or d.team_id = $3) %2$s
+        $v$, entry.table_name, id_pred);
+      end if;
+
+      branch_sql := format($b$
+        select %1$L::text as source_kind, latest.id, latest.version, latest.modified_at, latest.created_at, latest.team_id
+        from (
+          select distinct on (v.id) v.id, v.version, v.modified_at, v.created_at, v.team_id
+          from (%2$s) v
+          order by v.id, v.version desc, v.modified_at desc
+          offset 0
+        ) latest
+        join public.%3$I src
+          on src.id = latest.id
+         and src.version = latest.version
+        where src.json::text ilike $8 %4$s
+      $b$, entry.kind, vis_sql, entry.table_name, filter_expr);
+    else
+      filter_expr := replace(filter_expr, 'src.json', 'd.json');
+      if p_owner_draft_only then
+        branch_sql := format($v$
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where d.state_code = 100 %3$s and d.json::text ilike $8 %4$s
+          union all
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where d.user_id = $2 and d.state_code = 0 %3$s and d.json::text ilike $8 %4$s
+        $v$, entry.kind, entry.table_name, id_pred, filter_expr);
+      elsif source = 'all_data' then
+        branch_sql := format($v$
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where d.state_code = 100 and ($4 is null or d.state_code = $4) %3$s and d.json::text ilike $8 %4$s
+          union all
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where d.user_id = $2 and d.state_code is distinct from 100 and ($4 is null or d.state_code = $4) %3$s and d.json::text ilike $8 %4$s
+        $v$, entry.kind, entry.table_name, id_pred, filter_expr);
+      elsif source = 'tg' then
+        branch_sql := format($v$
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where d.state_code = 100 and ($3 is null or d.team_id = $3) %3$s and d.json::text ilike $8 %4$s
+        $v$, entry.kind, entry.table_name, id_pred, filter_expr);
+      elsif source = 'co' then
+        branch_sql := format($v$
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where d.state_code = 200 and ($3 is null or d.team_id = $3) %3$s and d.json::text ilike $8 %4$s
+        $v$, entry.kind, entry.table_name, id_pred, filter_expr);
+      elsif source = 'my' then
+        branch_sql := format($v$
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where d.user_id = $2 and ($4 is null or d.state_code = $4) %3$s and d.json::text ilike $8 %4$s
+        $v$, entry.kind, entry.table_name, id_pred, filter_expr);
+      elsif source = 'te' then
+        branch_sql := format($v$
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where $5 and d.team_id = $3 and ($4 is null or d.state_code = $4) %3$s and d.json::text ilike $8 %4$s
+        $v$, entry.kind, entry.table_name, id_pred, filter_expr);
+      else
+        branch_sql := format($v$
+          select %1$L::text as source_kind, d.id, d.version, d.modified_at, d.created_at, d.team_id
+          from public.%2$I d
+          where d.state_code = -1 and $2 is not null and ($3 is null or d.team_id = $3) %3$s and d.json::text ilike $8 %4$s
+        $v$, entry.kind, entry.table_name, id_pred, filter_expr);
+      end if;
+    end if;
+
+    branches := array_append(branches, branch_sql);
+    hydrate_joins := hydrate_joins || format(
+      ' left join public.%1$I %2$I on paged.source_kind = %3$L and %2$I.id = paged.id and %2$I.version = paged.version',
+      entry.table_name, entry.alias_name, entry.kind
+    );
+    json_coalesce_parts := array_append(json_coalesce_parts, format('%I.json', entry.alias_name));
+  end loop;
+
+  if cardinality(branches) = 0 then
+    return;
+  end if;
+
   sql_query := format($query$
-    with visible as (
-      select d.source_kind,d.id,d.json,d.version,d.modified_at,d.created_at,d.team_id from (%1$s) d
-      where (
-        ($7 and (d.state_code=100 or (d.user_id=$2 and d.state_code=0)))
-        or (not $7 and (
-          ($1='tg' and d.state_code=100 and ($3 is null or d.team_id=$3))
-          or ($1='co' and d.state_code=200 and ($3 is null or d.team_id=$3))
-          or ($1='my' and d.user_id=$2 and ($4 is null or d.state_code=$4))
-          or ($1='all_data' and (d.state_code=100 or d.user_id=$2) and ($4 is null or d.state_code=$4))
-          or ($1='te' and $5 and d.team_id=$3 and ($4 is null or d.state_code=$4))
-          or ($1='ex' and d.state_code=-1 and $2 is not null and ($3 is null or d.team_id=$3))
-        ))) and (not $6 ? 'datasetId' or d.id=($6->>'datasetId')::uuid)
-        and (not $6 ? 'sourceEntityKinds' or $6->'sourceEntityKinds' ? d.source_kind)
-    ), latest as (%2$s), matched as (
-      select latest.* from latest where json::text ilike $8
-        and private.dataset_catalog_filter_matches(source_kind,json,$6 - 'datasetId' - 'sourceEntityKinds')
-    ), counted as (
-      select matched.*,count(*) over()::bigint as total_count,
-        row_number() over(order by case source_kind when 'process' then 1 when 'flow' then 2 when 'lifecyclemodel' then 3 when 'source' then 4 when 'contact' then 5 when 'unitgroup' then 6 else 7 end,%4$I %5$s nulls last,id,version desc)::bigint as rank from matched
-    ) select rank,source_kind,id,version,private.dataset_json_display_name(source_kind,json),
-      modified_at,team_id,json,'json_uuid_scan'::text,
-      case source_kind when 'process' then 'public.processes' when 'flow' then 'public.flows' when 'lifecyclemodel' then 'public.lifecyclemodels' when 'source' then 'public.sources' when 'contact' then 'public.contacts' when 'unitgroup' then 'public.unitgroups' else 'public.flowproperties' end,total_count
-      from counted order by rank limit $9 offset $10
-  $query$,source_sql,selection,kind,p_sort_by,p_sort_direction);
-  return query execute sql_query using source,actor,p_team_id,p_state_code,team_allowed,filter_json,p_owner_draft_only,
-    '%'||p_uuid::text||'%',p_page_size,offset_rows;
+    with matched as (
+      %1$s
+    ),
+    counted as (
+      select matched.*, count(*) over()::bigint as total_count,
+             row_number() over(
+               order by case matched.source_kind
+                 when 'process' then 1 when 'flow' then 2 when 'lifecyclemodel' then 3
+                 when 'source' then 4 when 'contact' then 5 when 'unitgroup' then 6 else 7
+               end, matched.%2$I %3$s nulls last, matched.id, matched.version desc
+             )::bigint as rank
+      from matched
+    ),
+    paged as materialized (
+      select counted.rank, counted.source_kind, counted.id, counted.version,
+             counted.modified_at, counted.team_id, counted.total_count
+      from counted
+      order by counted.rank
+      limit $9 offset $10
+    )
+    select paged.rank,
+           paged.source_kind,
+           paged.id,
+           paged.version,
+           private.dataset_json_display_name(paged.source_kind, coalesce(%5$s)),
+           paged.modified_at,
+           paged.team_id,
+           coalesce(%5$s),
+           'json_uuid_scan'::text,
+           case paged.source_kind
+             when 'process' then 'public.processes'
+             when 'flow' then 'public.flows'
+             when 'lifecyclemodel' then 'public.lifecyclemodels'
+             when 'source' then 'public.sources'
+             when 'contact' then 'public.contacts'
+             when 'unitgroup' then 'public.unitgroups'
+             else 'public.flowproperties'
+           end,
+           paged.total_count
+    from paged
+    %4$s
+    order by paged.rank
+  $query$, array_to_string(branches, E'\nunion all\n'), p_sort_by, p_sort_direction, hydrate_joins, array_to_string(json_coalesce_parts, ', '));
+
+  return query execute sql_query
+    using source, actor, p_team_id, p_state_code, team_allowed, filter_json,
+          p_owner_draft_only, '%' || p_uuid::text || '%', p_page_size, offset_rows;
 end;
 $_$;
 
@@ -52164,7 +52608,7 @@ BEGIN
     IF NEW.json_ordered::jsonb IS DISTINCT FROM OLD.json_ordered::jsonb THEN
         NEW.json := NEW.json_ordered;
         NEW.version := COALESCE(
-            NEW.json->'contactDataSet'->'administrativeInformation'->'publicationAndOwnership'->>'common:dataSetVersion',
+            NEW.json->'contactDataSet'->'administrativeInformation'->'publicationAndOwnership'->>'common:dataSetVersion', 
             ''
         );
     END IF;
@@ -53081,51 +53525,139 @@ CREATE OR REPLACE FUNCTION "private"."dataset_display_list_filtered"("p_kind" "t
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     SET "statement_timeout" TO '20s'
+    SET "plan_cache_mode" TO 'force_custom_plan'
     AS $_$
-declare result_json jsonb; filter_json jsonb := coalesce(p_filter_condition,'{}'::jsonb); search_sql text := ''; filter_sql text := '';
+declare
+  result_json jsonb;
+  filter_json jsonb := coalesce(p_filter_condition, '{}'::jsonb);
+  filter_check jsonb;
+  has_filter boolean := false;
+  kind_sql text := '';
+  search_sql text := '';
+  filter_join_sql text := '';
+  filter_sql text := '';
+  target_table text;
 begin
-  if auth.uid() is null then raise exception using errcode='28000',message='authentication required'; end if;
-  if p_candidates then perform private.dataset_display_require_manager(); end if;
-  if p_kind is null or p_kind not in ('all','lifecyclemodel','process','flow','flowproperty','unitgroup','source','contact')
-    or p_visibility is null or p_visibility not in ('all','visible','hidden')
-    or p_query is null or pg_catalog.octet_length(p_query)>512
+  if auth.uid() is null then
+    raise exception using errcode = '28000', message = 'authentication required';
+  end if;
+  if p_candidates then
+    perform private.dataset_display_require_manager();
+  end if;
+  if p_kind is null or p_kind not in ('all', 'lifecyclemodel', 'process', 'flow', 'flowproperty', 'unitgroup', 'source', 'contact')
+    or p_visibility is null or p_visibility not in ('all', 'visible', 'hidden')
+    or p_query is null or pg_catalog.octet_length(p_query) > 512
     or p_page_size is null or p_page_size not between 1 and 100
     or p_page is null or p_page not between 1 and 1000000 then
-    raise exception using errcode='22023',message='invalid display list filters or pagination';
+    raise exception using errcode = '22023', message = 'invalid display list filters or pagination';
   end if;
   perform private.dataset_catalog_filter_validate(filter_json);
-  if filter_json ?| array['datasetId','sourceEntityKinds'] then raise exception using errcode='22023',message='display lists do not accept identity filters'; end if;
-  if p_kind='all' and pg_catalog.jsonb_array_length(coalesce(filter_json->'classification','[]'::jsonb))>0 then
-    raise exception using errcode='22023',message='select a dataset kind before classification';
+  if filter_json ?| array['datasetId', 'sourceEntityKinds'] then
+    raise exception using errcode = '22023', message = 'display lists do not accept identity filters';
   end if;
-  if p_query<>'' then
-    search_sql := ' and (strpos(lower(coalesce(c.name::text,'''')),lower($3))>0 or strpos(c.dataset_id::text,lower($3))>0)';
+  if p_kind = 'all' and pg_catalog.jsonb_array_length(coalesce(filter_json -> 'classification', '[]'::jsonb)) > 0 then
+    raise exception using errcode = '22023', message = 'select a dataset kind before classification';
   end if;
-  if filter_json<>'{}'::jsonb and filter_json<>'{"classification":[]}'::jsonb then
-    filter_sql := ' and private.dataset_catalog_filter_matches(c.dataset_kind,private.dataset_catalog_source_json(c.dataset_kind,c.dataset_id,c.dataset_version),$7)';
+
+  -- H2: Only treat typeOfDataSet as Process-specific and flowType/asInput as Flow-specific.
+  -- When p_kind = 'all', any of these keys remains a JSON containment filter for the other kinds.
+  filter_check := filter_json;
+  if filter_check ? 'classification' then
+    if pg_catalog.jsonb_array_length(filter_check -> 'classification') > 0 then
+      has_filter := true;
+    end if;
+    filter_check := filter_check - 'classification';
   end if;
+  if filter_check ? 'flowReference' then
+    has_filter := true;
+    filter_check := filter_check - 'flowReference';
+  end if;
+  if p_kind = 'process' and filter_check ? 'typeOfDataSet' then
+    if coalesce(nullif(pg_catalog.btrim(filter_check ->> 'typeOfDataSet'), ''), 'all') <> 'all' then
+      has_filter := true;
+    end if;
+    filter_check := filter_check - 'typeOfDataSet';
+  elsif p_kind = 'flow' then
+    if filter_check ? 'flowType' then
+      if nullif(pg_catalog.btrim(filter_check ->> 'flowType'), '') is not null then
+        has_filter := true;
+      end if;
+      filter_check := filter_check - 'flowType';
+    end if;
+    if filter_check ? 'asInput' then
+      if coalesce(nullif(pg_catalog.btrim(filter_check ->> 'asInput'), ''), 'false')::boolean then
+        has_filter := true;
+      end if;
+      filter_check := filter_check - 'asInput';
+    end if;
+  end if;
+  if filter_check <> '{}'::jsonb then
+    has_filter := true;
+  end if;
+
+  if p_kind <> 'all' then
+    kind_sql := pg_catalog.format(' and c.dataset_kind = %L', p_kind);
+    target_table := case p_kind
+      when 'lifecyclemodel' then 'lifecyclemodels'
+      when 'process' then 'processes'
+      when 'flow' then 'flows'
+      when 'flowproperty' then 'flowproperties'
+      when 'unitgroup' then 'unitgroups'
+      when 'source' then 'sources'
+      else 'contacts'
+    end;
+  end if;
+  if p_query <> '' then
+    search_sql := ' and (strpos(lower(coalesce(c.name::text, '''')), lower($3)) > 0 or strpos(c.dataset_id::text, lower($3)) > 0)';
+  end if;
+  if has_filter then
+    if target_table is not null then
+      filter_join_sql := pg_catalog.format(
+        ' join public.%I src on src.id = c.dataset_id and src.version = c.dataset_version::character(9)',
+        target_table
+      );
+      filter_sql := ' and private.dataset_catalog_filter_matches(c.dataset_kind, src.json, $7)';
+    else
+      filter_sql := ' and private.dataset_catalog_filter_matches(c.dataset_kind, private.dataset_catalog_source_json(c.dataset_kind, c.dataset_id, c.dataset_version), $7)';
+    end if;
+  end if;
+
   execute $query$
     with eligible as materialized (
-      select c.dataset_kind,c.dataset_id,c.dataset_version,coalesce(s.is_visible,false) as is_visible
+      select c.dataset_kind, c.dataset_id, c.dataset_version, coalesce(s.is_visible, false) as is_visible
       from private.dataset_display_catalog c
-      left join private.dataset_display_settings s using(dataset_kind,dataset_id,dataset_version)
-      where ($1='all' or c.dataset_kind=$1) and ($6 or s.is_visible)
-        and ($2='all' or ($2='visible' and s.is_visible) or ($2='hidden' and not coalesce(s.is_visible,false)))
-    $query$||search_sql||filter_sql||$query$
+      left join private.dataset_display_settings s using(dataset_kind, dataset_id, dataset_version)
+      $query$ || filter_join_sql || $query$
+      where true
+        $query$ || kind_sql || $query$
+        and ($6 or s.is_visible)
+        and ($2 = 'all' or ($2 = 'visible' and s.is_visible) or ($2 = 'hidden' and not coalesce(s.is_visible, false)))
+    $query$ || search_sql || filter_sql || $query$
     ), page as materialized (
-      select * from eligible order by dataset_kind,dataset_id,dataset_version desc limit $4 offset ($5::bigint-1)*$4
+      select * from eligible order by dataset_kind, dataset_id, dataset_version desc limit $4 offset ($5::bigint - 1) * $4
     ), hydrated as (
-      select page.*,case when octet_length(c.name::text)<=16384 then c.name else null end as name,
-        private.dataset_catalog_display_metadata(page.dataset_kind,
-          private.dataset_catalog_source_json(page.dataset_kind,page.dataset_id,page.dataset_version)) as metadata
+      select page.*, case when octet_length(c.name::text) <= 16384 then c.name else null end as name,
+        private.dataset_catalog_display_metadata(
+          page.dataset_kind,
+          private.dataset_catalog_source_json(page.dataset_kind, page.dataset_id, page.dataset_version)
+        ) as metadata
       from page cross join lateral (
         select source.name from private.dataset_display_catalog source
-        where source.dataset_kind=page.dataset_kind and source.dataset_id=page.dataset_id and source.dataset_version=page.dataset_version offset 0
+        where source.dataset_kind = page.dataset_kind
+          and source.dataset_id = page.dataset_id
+          and source.dataset_version = page.dataset_version
+        offset 0
       ) c
-    ) select jsonb_build_object('data',coalesce((select jsonb_agg(
-      (case when $6 then to_jsonb(hydrated)-'metadata' else to_jsonb(hydrated)-'metadata'-'is_visible' end)||hydrated.metadata
-      order by dataset_kind,dataset_id,dataset_version desc) from hydrated),'[]'::jsonb),'total',(select count(*) from eligible))
-  $query$ into result_json using p_kind,p_visibility,p_query,p_page_size,p_page,p_candidates,filter_json;
+    ) select jsonb_build_object(
+      'data', coalesce((
+        select jsonb_agg(
+          (case when $6 then to_jsonb(hydrated) - 'metadata' else to_jsonb(hydrated) - 'metadata' - 'is_visible' end) || hydrated.metadata
+          order by dataset_kind, dataset_id, dataset_version desc
+        ) from hydrated
+      ), '[]'::jsonb),
+      'total', (select count(*) from eligible)
+    )
+  $query$ into result_json using p_kind, p_visibility, p_query, p_page_size, p_page, p_candidates, filter_json;
   return result_json;
 end;
 $_$;
@@ -71994,11 +72526,11 @@ begin
       group by fused_raw.id
     ),
     visible_rows as (
-      select f.*
+      select f.id, f.version, f.modified_at, f.team_id, fused.score
       from public.flows f
       join fused on fused.id = f.id
       where (
-        (((data_source = 'tg' AND f.state_code = 100) OR (data_source = 'ex' AND f.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)))
+        (((data_source = 'tg' and f.state_code = 100) or (data_source = 'ex' and f.state_code = -1 and (select auth.uid()) is not null)))
         or (data_source = 'co' and f.state_code = 200)
         or (data_source = 'my' and f.user_id = auth.uid())
         or (
@@ -72011,35 +72543,47 @@ begin
               and r.role::text in ('admin', 'member', 'owner')
           )
         )
-      ) and (case when coalesce((coalesce(nullif(btrim(filter_condition),''),'{}')::jsonb)->'classification','[]'::jsonb)='[]'::jsonb then true else private.dataset_catalog_filter_matches(NULL,f.json,(coalesce(nullif(btrim(filter_condition),''),'{}')::jsonb)) end)
+      ) and (case when coalesce(filter_condition_jsonb -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, f.json, filter_condition_jsonb) end)
     ),
     latest_rows as (
       select distinct on (visible_rows.id)
         visible_rows.id,
-        visible_rows.json,
         visible_rows.version,
         visible_rows.modified_at,
         visible_rows.team_id,
-        fused.score
+        visible_rows.score
       from visible_rows
-      join fused on fused.id = visible_rows.id
       order by visible_rows.id, visible_rows.version desc, visible_rows.modified_at desc
     ),
     counted_rows as (
       select latest_rows.*, count(*) over()::bigint as total_count
       from latest_rows
+    ),
+    paged_rows as materialized (
+      select
+        counted_rows.id,
+        counted_rows.version,
+        counted_rows.modified_at,
+        counted_rows.team_id,
+        counted_rows.score,
+        counted_rows.total_count
+      from counted_rows
+      order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
+      limit greatest(coalesce(page_size, 10), 1)
+      offset (greatest(coalesce(page_current, 1), 1) - 1) * greatest(coalesce(page_size, 10), 1)
     )
     select
-      counted_rows.id,
-      counted_rows.json,
-      counted_rows.version,
-      counted_rows.modified_at,
-      counted_rows.team_id,
-      counted_rows.total_count
-    from counted_rows
-    order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
-    limit greatest(coalesce(page_size, 10), 1)
-    offset (greatest(coalesce(page_current, 1), 1) - 1) * greatest(coalesce(page_size, 10), 1);
+      paged_rows.id,
+      payload.json,
+      paged_rows.version,
+      paged_rows.modified_at,
+      paged_rows.team_id,
+      paged_rows.total_count
+    from paged_rows
+    join public.flows payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
+    order by paged_rows.score desc, paged_rows.modified_at desc, paged_rows.id;
 end;
 $$;
 
@@ -72167,14 +72711,8 @@ begin
       fused_raw as (
         select
           coalesce(text_matches.text_id, semantic.semantic_id) as id,
-          coalesce(
-            1.0 / ($13 + text_matches.text_rank),
-            0.0
-          ) * $14
-          + coalesce(
-            1.0 / ($13 + semantic.semantic_rank),
-            0.0
-          ) * $15 as score
+          coalesce(1.0 / ($13 + text_matches.text_rank), 0.0) * $14
+          + coalesce(1.0 / ($13 + semantic.semantic_rank), 0.0) * $15 as score
         from text_matches
         full outer join semantic
           on text_matches.text_id = semantic.semantic_id
@@ -72186,15 +72724,14 @@ begin
         group by fused_raw.id
       ),
       visible_rows as (
-        select d.*, fused.score
+        select d.id, d.version, d.modified_at, d.team_id, fused.score
         from %1$s d
         join fused on fused.id = d.id
-        where %3$s and (case when coalesce($2->'classification','[]'::jsonb)='[]'::jsonb then true else private.dataset_catalog_filter_matches(NULL,d.json,$2) end)
+        where %3$s and (case when coalesce($2 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, d.json, $2) end)
       ),
       latest_rows as (
         select distinct on (visible_rows.id)
           visible_rows.id,
-          visible_rows.json,
           visible_rows.version,
           visible_rows.modified_at,
           visible_rows.team_id,
@@ -72205,18 +72742,32 @@ begin
       counted_rows as (
         select latest_rows.*, count(*) over()::bigint as total_count
         from latest_rows
+      ),
+      paged_rows as materialized (
+        select
+          counted_rows.id,
+          counted_rows.version,
+          counted_rows.modified_at,
+          counted_rows.team_id,
+          counted_rows.score,
+          counted_rows.total_count
+        from counted_rows
+        order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
+        limit $16
+        offset ($17 - 1) * $16
       )
       select
-        counted_rows.id,
-        counted_rows.json,
-        counted_rows.version,
-        counted_rows.modified_at,
-        counted_rows.team_id,
-        counted_rows.total_count
-      from counted_rows
-      order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
-      limit $16
-      offset ($17 - 1) * $16
+        paged_rows.id,
+        payload.json,
+        paged_rows.version,
+        paged_rows.modified_at,
+        paged_rows.team_id,
+        paged_rows.total_count
+      from paged_rows
+      join %1$s payload
+        on payload.id = paged_rows.id
+       and payload.version = paged_rows.version
+      order by paged_rows.score desc, paged_rows.modified_at desc, paged_rows.id
     $sql$,
     p_table,
     text_match_clause,
@@ -72296,11 +72847,11 @@ begin
       group by fused_raw.id
     ),
     visible_rows as (
-      select l.*
+      select l.id, l.version, l.modified_at, l.team_id, fused.score
       from public.lifecyclemodels l
       join fused on fused.id = l.id
       where (
-        (((data_source = 'tg' AND l.state_code = 100) OR (data_source = 'ex' AND l.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)))
+        (((data_source = 'tg' and l.state_code = 100) or (data_source = 'ex' and l.state_code = -1 and (select auth.uid()) is not null)))
         or (data_source = 'co' and l.state_code = 200)
         or (data_source = 'my' and l.user_id = auth.uid())
         or (
@@ -72313,35 +72864,47 @@ begin
               and r.role::text in ('admin', 'member', 'owner')
           )
         )
-      ) and (case when coalesce((coalesce(nullif(btrim(filter_condition),''),'{}')::jsonb)->'classification','[]'::jsonb)='[]'::jsonb then true else private.dataset_catalog_filter_matches(NULL,l.json,(coalesce(nullif(btrim(filter_condition),''),'{}')::jsonb)) end)
+      ) and (case when coalesce(filter_condition_jsonb -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, l.json, filter_condition_jsonb) end)
     ),
     latest_rows as (
       select distinct on (visible_rows.id)
         visible_rows.id,
-        visible_rows.json,
         visible_rows.version,
         visible_rows.modified_at,
         visible_rows.team_id,
-        fused.score
+        visible_rows.score
       from visible_rows
-      join fused on fused.id = visible_rows.id
       order by visible_rows.id, visible_rows.version desc, visible_rows.modified_at desc
     ),
     counted_rows as (
       select latest_rows.*, count(*) over()::bigint as total_count
       from latest_rows
+    ),
+    paged_rows as materialized (
+      select
+        counted_rows.id,
+        counted_rows.version,
+        counted_rows.modified_at,
+        counted_rows.team_id,
+        counted_rows.score,
+        counted_rows.total_count
+      from counted_rows
+      order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
+      limit greatest(coalesce(page_size, 10), 1)
+      offset (greatest(coalesce(page_current, 1), 1) - 1) * greatest(coalesce(page_size, 10), 1)
     )
     select
-      counted_rows.id,
-      counted_rows.json,
-      counted_rows.version,
-      counted_rows.modified_at,
-      counted_rows.team_id,
-      counted_rows.total_count
-    from counted_rows
-    order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
-    limit greatest(coalesce(page_size, 10), 1)
-    offset (greatest(coalesce(page_current, 1), 1) - 1) * greatest(coalesce(page_size, 10), 1);
+      paged_rows.id,
+      payload.json,
+      paged_rows.version,
+      paged_rows.modified_at,
+      paged_rows.team_id,
+      paged_rows.total_count
+    from paged_rows
+    join public.lifecyclemodels payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
+    order by paged_rows.score desc, paged_rows.modified_at desc, paged_rows.id;
 end;
 $$;
 
@@ -72412,11 +72975,11 @@ begin
       group by fused_raw.id
     ),
     visible_rows as (
-      select p.*
+      select p.id, p.version, p.modified_at, p.model_id, p.team_id, fused.score
       from public.processes p
       join fused on fused.id = p.id
       where (
-        (((data_source = 'tg' AND p.state_code = 100) OR (data_source = 'ex' AND p.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)))
+        (((data_source = 'tg' and p.state_code = 100) or (data_source = 'ex' and p.state_code = -1 and (select auth.uid()) is not null)))
         or (data_source = 'co' and p.state_code = 200)
         or (data_source = 'my' and p.user_id = auth.uid())
         or (
@@ -72429,37 +72992,50 @@ begin
               and r.role::text in ('admin', 'member', 'owner')
           )
         )
-      ) and (case when coalesce((coalesce(nullif(btrim(filter_condition),''),'{}')::jsonb)->'classification','[]'::jsonb)='[]'::jsonb then true else private.dataset_catalog_filter_matches(NULL,p.json,(coalesce(nullif(btrim(filter_condition),''),'{}')::jsonb)) end)
+      ) and (case when coalesce(filter_condition_jsonb -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, p.json, filter_condition_jsonb) end)
     ),
     latest_rows as (
       select distinct on (visible_rows.id)
         visible_rows.id,
-        visible_rows.json,
         visible_rows.version,
         visible_rows.modified_at,
         visible_rows.model_id,
         visible_rows.team_id,
-        fused.score
+        visible_rows.score
       from visible_rows
-      join fused on fused.id = visible_rows.id
       order by visible_rows.id, visible_rows.version desc, visible_rows.modified_at desc
     ),
     counted_rows as (
       select latest_rows.*, count(*) over()::bigint as total_count
       from latest_rows
+    ),
+    paged_rows as materialized (
+      select
+        counted_rows.id,
+        counted_rows.version,
+        counted_rows.modified_at,
+        counted_rows.model_id,
+        counted_rows.team_id,
+        counted_rows.score,
+        counted_rows.total_count
+      from counted_rows
+      order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
+      limit greatest(coalesce(page_size, 10), 1)
+      offset (greatest(coalesce(page_current, 1), 1) - 1) * greatest(coalesce(page_size, 10), 1)
     )
     select
-      counted_rows.id,
-      counted_rows.json,
-      counted_rows.version,
-      counted_rows.modified_at,
-      counted_rows.model_id,
-      counted_rows.team_id,
-      counted_rows.total_count
-    from counted_rows
-    order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
-    limit greatest(coalesce(page_size, 10), 1)
-    offset (greatest(coalesce(page_current, 1), 1) - 1) * greatest(coalesce(page_size, 10), 1);
+      paged_rows.id,
+      payload.json,
+      paged_rows.version,
+      paged_rows.modified_at,
+      paged_rows.model_id,
+      paged_rows.team_id,
+      paged_rows.total_count
+    from paged_rows
+    join public.processes payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
+    order by paged_rows.score desc, paged_rows.modified_at desc, paged_rows.id;
 end;
 $$;
 
@@ -72591,14 +73167,8 @@ begin
       fused_raw as (
         select
           coalesce(text_matches.text_id, semantic.semantic_id) as id,
-          coalesce(
-            1.0 / ($13 + text_matches.text_rank),
-            0.0
-          ) * $14
-          + coalesce(
-            1.0 / ($13 + semantic.semantic_rank),
-            0.0
-          ) * $15 as score
+          coalesce(1.0 / ($13 + text_matches.text_rank), 0.0) * $14
+          + coalesce(1.0 / ($13 + semantic.semantic_rank), 0.0) * $15 as score
         from text_matches
         full outer join semantic
           on text_matches.text_id = semantic.semantic_id
@@ -72610,15 +73180,14 @@ begin
         group by fused_raw.id
       ),
       visible_rows as (
-        select d.*, fused.score
+        select d.id, d.version, d.modified_at, d.team_id, fused.score
         from %1$s d
         join fused on fused.id = d.id
-        where %3$s and (case when coalesce($2->'classification','[]'::jsonb)='[]'::jsonb then true else private.dataset_catalog_filter_matches(NULL,d.json,$2) end)
+        where %3$s and (case when coalesce($2 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, d.json, $2) end)
       ),
       latest_rows as (
         select distinct on (visible_rows.id)
           visible_rows.id,
-          visible_rows.json,
           visible_rows.version,
           visible_rows.modified_at,
           visible_rows.team_id,
@@ -72629,18 +73198,32 @@ begin
       counted_rows as (
         select latest_rows.*, count(*) over()::bigint as total_count
         from latest_rows
+      ),
+      paged_rows as materialized (
+        select
+          counted_rows.id,
+          counted_rows.version,
+          counted_rows.modified_at,
+          counted_rows.team_id,
+          counted_rows.score,
+          counted_rows.total_count
+        from counted_rows
+        order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
+        limit $16
+        offset ($17 - 1) * $16
       )
       select
-        counted_rows.id,
-        counted_rows.json,
-        counted_rows.version,
-        counted_rows.modified_at,
-        counted_rows.team_id,
-        counted_rows.total_count
-      from counted_rows
-      order by counted_rows.score desc, counted_rows.modified_at desc, counted_rows.id
-      limit $16
-      offset ($17 - 1) * $16
+        paged_rows.id,
+        payload.json,
+        paged_rows.version,
+        paged_rows.modified_at,
+        paged_rows.team_id,
+        paged_rows.total_count
+      from paged_rows
+      join %1$s payload
+        on payload.id = paged_rows.id
+       and payload.version = paged_rows.version
+      order by paged_rows.score desc, paged_rows.modified_at desc, paged_rows.id
     $sql$,
     p_table,
     text_match_clause,
@@ -87316,6 +87899,10 @@ declare
   uuid_pattern text;
   normalized_source_entity_kinds text[];
   branches text[] := array[]::text[];
+  hydrate_joins text := '';
+  json_coalesce_parts text[] := array[]::text[];
+  entry record;
+  vis_where text;
   v_sql text;
 begin
   normalized_data_source := coalesce(nullif(lower(btrim(p_data_source)), ''), 'tg');
@@ -87357,222 +87944,75 @@ begin
     end if;
   end if;
 
-  if normalized_source_entity_kinds is null or 'process' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          10::integer as entity_rank,
-          'process'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('process', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.processes'::text as matched_entity_table
-        from public.processes d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4) and d.state_code is distinct from 120)
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4) and d.state_code is distinct from 120)
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
+  if normalized_data_source = 'ex' and (select auth.uid()) is null then
+    return;
+  elsif normalized_data_source = 'my' and effective_user_id is null then
+    return;
+  elsif normalized_data_source = 'te' and (p_team_id_filter is null or not can_read_team_filter) then
+    return;
+  elsif normalized_data_source not in ('tg', 'ex', 'co', 'my', 'te') then
+    return;
   end if;
 
-  if normalized_source_entity_kinds is null or 'flow' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          20::integer as entity_rank,
-          'flow'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('flow', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.flows'::text as matched_entity_table
-        from public.flows d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
+  for entry in
+    select t.kind, t.table_name, t.alias_name, t.entity_rank
+    from (values
+      ('process', 'processes', 'h_process', 10),
+      ('flow', 'flows', 'h_flow', 20),
+      ('lifecyclemodel', 'lifecyclemodels', 'h_lifecyclemodel', 30),
+      ('source', 'sources', 'h_source', 40),
+      ('contact', 'contacts', 'h_contact', 50),
+      ('unitgroup', 'unitgroups', 'h_unitgroup', 60),
+      ('flowproperty', 'flowproperties', 'h_flowproperty', 70)
+    ) t(kind, table_name, alias_name, entity_rank)
+    where normalized_source_entity_kinds is null or t.kind = any(normalized_source_entity_kinds)
+    order by t.entity_rank
+  loop
+    vis_where := case normalized_data_source
+      when 'tg' then 'd.state_code = 100 and ($3 is null or d.team_id = $3)'
+      when 'ex' then 'd.state_code = -1 and (select auth.uid()) is not null and ($3 is null or d.team_id = $3)'
+      when 'co' then 'd.state_code = 200 and ($3 is null or d.team_id = $3)'
+      when 'my' then
+        case when entry.kind = 'process'
+          then 'd.user_id = $2 and ($4 is null or d.state_code = $4) and d.state_code is distinct from 120'
+          else 'd.user_id = $2 and ($4 is null or d.state_code = $4)'
+        end
+      when 'te' then
+        case when entry.kind = 'process'
+          then '$5 and d.team_id = $3 and ($4 is null or d.state_code = $4) and d.state_code is distinct from 120'
+          else '$5 and d.team_id = $3 and ($4 is null or d.state_code = $4)'
+        end
+    end;
 
-  if normalized_source_entity_kinds is null or 'lifecyclemodel' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          30::integer as entity_rank,
-          'lifecyclemodel'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('lifecyclemodel', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.lifecyclemodels'::text as matched_entity_table
-        from public.lifecyclemodels d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
+    branches := branches || array[format($branch$
+      (select
+         %1$s::integer as entity_rank,
+         %2$L::text as source_entity_kind,
+         latest.id as source_id,
+         latest.version as source_version,
+         latest.modified_at as source_modified_at,
+         latest.team_id as source_team_id
+       from (
+         select distinct on (d.id) d.id, d.version, d.modified_at, d.team_id
+         from public.%3$I d
+         where %4$s
+         order by d.id, d.version desc, d.modified_at desc
+         offset 0
+       ) latest
+       join public.%3$I src
+         on src.id = latest.id
+        and src.version = latest.version
+       where src.json::text ilike $6
+       order by latest.modified_at desc nulls last, latest.id
+       limit $8)
+    $branch$, entry.entity_rank, entry.kind, entry.table_name, vis_where)];
 
-  if normalized_source_entity_kinds is null or 'source' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          40::integer as entity_rank,
-          'source'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('source', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.sources'::text as matched_entity_table
-        from public.sources d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
-
-  if normalized_source_entity_kinds is null or 'contact' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          50::integer as entity_rank,
-          'contact'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('contact', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.contacts'::text as matched_entity_table
-        from public.contacts d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
-
-  if normalized_source_entity_kinds is null or 'unitgroup' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          60::integer as entity_rank,
-          'unitgroup'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('unitgroup', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.unitgroups'::text as matched_entity_table
-        from public.unitgroups d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
-
-  if normalized_source_entity_kinds is null or 'flowproperty' = any(normalized_source_entity_kinds) then
-    branches := branches || array[$branch$
-      (select *
-      from (
-        select distinct on (d.id)
-          70::integer as entity_rank,
-          'flowproperty'::text as source_entity_kind,
-          d.id as source_id,
-          d.version as source_version,
-          private.dataset_json_display_name('flowproperty', d.json) as source_name,
-          d.modified_at as source_modified_at,
-          d.team_id as source_team_id,
-          d.json as source_json,
-          'json_uuid_scan'::text as matched_by,
-          'public.flowproperties'::text as matched_entity_table
-        from public.flowproperties d
-        where (
-            ((($1 = 'tg' AND d.state_code = 100) OR ($1 = 'ex' AND d.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($3 is null or d.team_id = $3))
-            or ($1 = 'co' and d.state_code = 200 and ($3 is null or d.team_id = $3))
-            or ($1 = 'my' and $2 is not null and d.user_id = $2 and ($4 is null or d.state_code = $4))
-            or ($1 = 'te' and $3 is not null and $5 and d.team_id = $3 and ($4 is null or d.state_code = $4))
-          )
-        order by d.id, d.version desc, d.modified_at desc
-      ) latest
-      where latest.source_json::text like $6
-      order by latest.source_modified_at desc nulls last, latest.source_id
-      limit $8
-      )
-    $branch$];
-  end if;
+    hydrate_joins := hydrate_joins || format(
+      ' left join public.%1$I %2$I on paged.source_entity_kind = %3$L and %2$I.id = paged.source_id and %2$I.version = paged.source_version',
+      entry.table_name, entry.alias_name, entry.kind
+    );
+    json_coalesce_parts := array_append(json_coalesce_parts, format('%I.json', entry.alias_name));
+  end loop;
 
   if coalesce(array_length(branches, 1), 0) = 0 then
     return;
@@ -87580,25 +88020,45 @@ begin
 
   v_sql := format($sql$
     with matched_rows as (
-      %s
+      %1$s
+    ),
+    paged as materialized (
+      select
+        row_number() over (
+          order by entity_rank, source_modified_at desc nulls last, source_entity_kind, source_id
+        )::bigint as rank,
+        source_entity_kind,
+        source_id,
+        source_version,
+        source_modified_at,
+        source_team_id
+      from matched_rows
+      order by entity_rank, source_modified_at desc nulls last, source_entity_kind, source_id
+      limit $7
     )
     select
-      row_number() over (
-        order by entity_rank, source_modified_at desc nulls last, source_entity_kind, source_id
-      )::bigint as rank,
-      source_entity_kind,
-      source_id,
-      source_version,
-      source_name,
-      source_modified_at,
-      source_team_id,
-      source_json,
-      matched_by,
-      matched_entity_table
-    from matched_rows
-    order by entity_rank, source_modified_at desc nulls last, source_entity_kind, source_id
-    limit $7
-  $sql$, array_to_string(branches, E'\nunion all\n'));
+      paged.rank,
+      paged.source_entity_kind,
+      paged.source_id,
+      paged.source_version,
+      private.dataset_json_display_name(paged.source_entity_kind, coalesce(%3$s)) as source_name,
+      paged.source_modified_at,
+      paged.source_team_id,
+      coalesce(%3$s) as source_json,
+      'json_uuid_scan'::text as matched_by,
+      case paged.source_entity_kind
+        when 'process' then 'public.processes'
+        when 'flow' then 'public.flows'
+        when 'lifecyclemodel' then 'public.lifecyclemodels'
+        when 'source' then 'public.sources'
+        when 'contact' then 'public.contacts'
+        when 'unitgroup' then 'public.unitgroups'
+        else 'public.flowproperties'
+      end as matched_entity_table
+    from paged
+    %2$s
+    order by paged.rank
+  $sql$, array_to_string(branches, E'\nunion all\n'), hydrate_joins, array_to_string(json_coalesce_parts, ', '));
 
   return query execute v_sql
     using normalized_data_source, effective_user_id, p_team_id_filter, p_state_code_filter,
@@ -87628,6 +88088,8 @@ declare
   as_input boolean;
   classification_filter jsonb;
   json_filter_clause text;
+  visibility_f text;
+  visibility_f2 text;
   v_sql text;
   escaped_query_terms text[];
   text_match_clause text;
@@ -87651,31 +88113,22 @@ begin
   end if;
   text_match_clause := 'where f.search_text &@~| $14';
 
-  flow_type := nullif(btrim(filter_condition_jsonb->>'flowType'), '');
+  flow_type := nullif(btrim(filter_condition_jsonb ->> 'flowType'), '');
   if flow_type is not null then
     flow_type_array := string_to_array(flow_type, ',');
   else
     flow_type_array := null;
   end if;
   filter_condition_jsonb := filter_condition_jsonb - 'flowType';
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
 
   if filter_condition_jsonb ? 'asInput' then
-    as_input := nullif(btrim(filter_condition_jsonb->>'asInput'), '')::boolean;
+    as_input := nullif(btrim(filter_condition_jsonb ->> 'asInput'), '')::boolean;
   else
     as_input := null;
   end if;
   filter_condition_jsonb := filter_condition_jsonb - 'asInput';
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
 
-  if jsonb_typeof(filter_condition_jsonb->'classification') = 'array' then
-    classification_filter := '[]'::jsonb;
-  else
-    classification_filter := '[]'::jsonb;
-  end if;
-  -- Canonical selector remains in the residual predicate before recall.
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
+  classification_filter := '[]'::jsonb;
 
   if exact_query_id is not null then
     return query
@@ -87683,9 +88136,9 @@ begin
         select f.id, 1.0::double precision as search_score
         from public.flows f
         where f.id = exact_query_id
-          and private.dataset_catalog_filter_matches(NULL, f.json, filter_condition_jsonb)
+          and private.dataset_catalog_filter_matches(null, f.json, filter_condition_jsonb)
           and (
-            (((normalized_data_source = 'tg' AND f.state_code = 100) OR (normalized_data_source = 'ex' AND f.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and (team_id_filter is null or f.team_id = team_id_filter))
+            (((normalized_data_source = 'tg' and f.state_code = 100) or (normalized_data_source = 'ex' and f.state_code = -1 and (select auth.uid()) is not null)) and (team_id_filter is null or f.team_id = team_id_filter))
             or (normalized_data_source = 'co' and f.state_code = 200 and (team_id_filter is null or f.team_id = team_id_filter))
             or (normalized_data_source = 'my' and effective_user_id is not null and f.user_id = effective_user_id and (state_code_filter is null or f.state_code = state_code_filter))
             or (normalized_data_source = 'te' and team_id_filter is not null and can_read_team_filter and f.team_id = team_id_filter and (state_code_filter is null or f.state_code = state_code_filter))
@@ -87701,58 +88154,22 @@ begin
               f.json @> '{"flowDataSet":{"flowInformation":{"dataSetInformation":{"classificationInformation":{"common:elementaryFlowCategorization":{"common:category":[{"#text":"Emissions","@level":"0"}]}}}}}}'
             )
           )
-          and (
-            jsonb_array_length(classification_filter) = 0
-            or exists (
-              select 1
-              from jsonb_array_elements(classification_filter) as selected_class(item)
-              where
-                (
-                  selected_class.item->>'scope' = 'elementary'
-                  and exists (
-                    select 1
-                    from jsonb_array_elements(
-                      case jsonb_typeof(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}')
-                        when 'array' then f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}'
-                        when 'object' then jsonb_build_array(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}')
-                        else '[]'::jsonb
-                      end
-                    ) as category(item)
-                    where category.item->>'@catId' = selected_class.item->>'code'
-                  )
-                )
-                or (
-                  selected_class.item->>'scope' = 'classification'
-                  and exists (
-                    select 1
-                    from jsonb_array_elements(
-                      case jsonb_typeof(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}')
-                        when 'array' then f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}'
-                        when 'object' then jsonb_build_array(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}')
-                        else '[]'::jsonb
-                      end
-                    ) as class_item(item)
-                    where class_item.item->>'@classId' = selected_class.item->>'code'
-                  )
-                )
-            )
-          )
         group by f.id
       ),
       latest_rows as (
-        select matched_ids.id, latest_row.json, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
+        select matched_ids.id, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
         from matched_ids
         join lateral (
-          select f2.json, f2.version, f2.modified_at, f2.team_id
+          select f2.version, f2.modified_at, f2.team_id
           from public.flows f2
           where f2.id = matched_ids.id
             and (
-              (((normalized_data_source = 'tg' AND f2.state_code = 100) OR (normalized_data_source = 'ex' AND f2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and (team_id_filter is null or f2.team_id = team_id_filter))
+              (((normalized_data_source = 'tg' and f2.state_code = 100) or (normalized_data_source = 'ex' and f2.state_code = -1 and (select auth.uid()) is not null)) and (team_id_filter is null or f2.team_id = team_id_filter))
               or (normalized_data_source = 'co' and f2.state_code = 200 and (team_id_filter is null or f2.team_id = team_id_filter))
               or (normalized_data_source = 'my' and effective_user_id is not null and f2.user_id = effective_user_id and (state_code_filter is null or f2.state_code = state_code_filter))
               or (normalized_data_source = 'te' and team_id_filter is not null and can_read_team_filter and f2.team_id = team_id_filter and (state_code_filter is null or f2.state_code = state_code_filter))
             )
-          and (case when coalesce(filter_condition_jsonb->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,f2.json,(filter_condition_jsonb || jsonb_strip_nulls(jsonb_build_object('flowType',flow_type,'asInput',as_input))))) end)
+            and (case when coalesce(filter_condition_jsonb -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, f2.json, filter_condition_jsonb || jsonb_strip_nulls(jsonb_build_object('flowType', flow_type, 'asInput', as_input))) end)
           order by f2.version desc, f2.modified_at desc
           limit 1
         ) latest_row on true
@@ -87760,12 +88177,22 @@ begin
       counted_rows as (
         select latest_rows.*, count(*) over()::bigint as total_count
         from latest_rows
+      ),
+      paged_rows as materialized (
+        select 1::bigint as rank, counted_rows.id, counted_rows.version, counted_rows.modified_at,
+               counted_rows.team_id, counted_rows.total_count
+        from counted_rows
+        order by rank, counted_rows.id
+        limit normalized_page_size
+        offset (normalized_page_current - 1) * normalized_page_size
       )
-      select 1::bigint as rank, counted_rows.id, counted_rows.json, counted_rows.version, counted_rows.modified_at, counted_rows.team_id, counted_rows.total_count
-      from counted_rows
-      order by rank, counted_rows.id
-      limit normalized_page_size
-      offset (normalized_page_current - 1) * normalized_page_size;
+      select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
+             paged_rows.modified_at, paged_rows.team_id, paged_rows.total_count
+      from paged_rows
+      join public.flows payload
+        on payload.id = paged_rows.id
+       and payload.version = paged_rows.version
+      order by paged_rows.rank, paged_rows.id;
     return;
   end if;
 
@@ -87780,45 +88207,45 @@ begin
     select coalesce((
       select sum(coalesce(
         (select stats.most_common_freqs[item.ordinality::integer]
-         from unnest(stats.most_common_vals::text::text[]) with ordinality item(value,ordinality)
+         from unnest(stats.most_common_vals::text::text[]) with ordinality item(value, ordinality)
          where item.value = requested.value limit 1),
         greatest(1.0 - stats.null_frac - coalesce(
-          (select sum(frequency) from unnest(stats.most_common_freqs) frequency),0.0),0.0)
-        / greatest(stats.n_distinct - coalesce(array_length(stats.most_common_freqs,1),0),1.0)
+          (select sum(frequency) from unnest(stats.most_common_freqs) frequency), 0.0), 0.0)
+        / greatest(stats.n_distinct - coalesce(array_length(stats.most_common_freqs, 1), 0), 1.0)
       ))
       from (select distinct unnest(flow_type_array) as value) requested
-    ),1.0) <= 0.20
+    ), 1.0) <= 0.20
     into use_type_keys
     from pg_catalog.pg_stats stats
-    where stats.schemaname='public' and stats.tablename='flows_json_typeofdataset'
-      and stats.attname='expr' and stats.n_distinct>0
+    where stats.schemaname = 'public' and stats.tablename = 'flows_json_typeofdataset'
+      and stats.attname = 'expr' and stats.n_distinct > 0
       and stats.most_common_vals is not null
     limit 1;
-    use_type_keys := coalesce(use_type_keys,false);
+    use_type_keys := coalesce(use_type_keys, false);
   end if;
+
+  visibility_f := case normalized_data_source
+    when 'tg' then 'f.state_code = 100 and ($7 is null or f.team_id = $7)'
+    when 'ex' then 'f.state_code = -1 and (select auth.uid()) is not null and ($7 is null or f.team_id = $7)'
+    when 'co' then 'f.state_code = 200 and ($7 is null or f.team_id = $7)'
+    when 'my' then '$6 is not null and f.user_id = $6 and ($8 is null or f.state_code = $8)'
+    when 'te' then '$7 is not null and $9 and f.team_id = $7 and ($8 is null or f.state_code = $8)'
+    else 'false'
+  end;
+  visibility_f2 := replace(visibility_f, 'f.', 'f2.');
 
   v_sql := format($sql$
     with type_keys as materialized (
       select f.id, f.version
       from public.flows f
       where $15 and $10 is not null
-        and (
-          ((($5 = 'tg' AND f.state_code = 100) OR ($5 = 'ex' AND f.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or f.team_id = $7))
-          or ($5 = 'co' and f.state_code = 200 and ($7 is null or f.team_id = $7))
-          or ($5 = 'my' and $6 is not null and f.user_id = $6 and ($8 is null or f.state_code = $8))
-          or ($5 = 'te' and $7 is not null and $9 and f.team_id = $7 and ($8 is null or f.state_code = $8))
-        )
-        and (f.json->'flowDataSet'->'modellingAndValidation'->'LCIMethod'->>'typeOfDataSet') = any($11)
+        and (%3$s)
+        and (f.json -> 'flowDataSet' -> 'modellingAndValidation' -> 'LCIMethod' ->> 'typeOfDataSet') = any($11)
     ),
     text_matches as materialized (
       select f.id,
-             case when (
-          ((($5 = 'tg' AND f.state_code = 100) OR ($5 = 'ex' AND f.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or f.team_id = $7))
-          or ($5 = 'co' and f.state_code = 200 and ($7 is null or f.team_id = $7))
-          or ($5 = 'my' and $6 is not null and f.user_id = $6 and ($8 is null or f.state_code = $8))
-          or ($5 = 'te' and $7 is not null and $9 and f.team_id = $7 and ($8 is null or f.state_code = $8))
-        )
-        %s
+             case when (%3$s)
+        %1$s
         and (
           $10 is null
           or case when $15 then (f.id, f.version) in (select type_keys.id, type_keys.version from type_keys)
@@ -87831,45 +88258,10 @@ begin
             f.json @> '{"flowDataSet":{"flowInformation":{"dataSetInformation":{"classificationInformation":{"common:elementaryFlowCategorization":{"common:category":[{"#text":"Emissions","@level":"0"}]}}}}}}'
           )
         )
-        and (
-          jsonb_array_length($13) = 0
-          or exists (
-            select 1
-            from jsonb_array_elements($13) as selected_class(item)
-            where
-              (
-                selected_class.item->>'scope' = 'elementary'
-                and exists (
-                  select 1
-                  from jsonb_array_elements(
-                    case jsonb_typeof(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}')
-                      when 'array' then f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}'
-                      when 'object' then jsonb_build_array(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:elementaryFlowCategorization,common:category}')
-                      else '[]'::jsonb
-                    end
-                  ) as category(item)
-                  where category.item->>'@catId' = selected_class.item->>'code'
-                )
-              )
-              or (
-                selected_class.item->>'scope' = 'classification'
-                and exists (
-                  select 1
-                  from jsonb_array_elements(
-                    case jsonb_typeof(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}')
-                      when 'array' then f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}'
-                      when 'object' then jsonb_build_array(f.json #> '{flowDataSet,flowInformation,dataSetInformation,classificationInformation,common:classification,common:class}')
-                      else '[]'::jsonb
-                    end
-                  ) as class_item(item)
-                  where class_item.item->>'@classId' = selected_class.item->>'code'
-                )
-              )
-          )
-        ) then true else false end as accepted,
+        then true else false end as accepted,
              pgroonga_score(f.tableoid, f.ctid) as search_score
       from public.flows f
-      %s
+      %2$s
     ),
     matched_ids as (
       select f.id, max(f.search_score) as search_score
@@ -87884,14 +88276,9 @@ begin
         select f2.version, f2.modified_at
         from public.flows f2
         where f2.id = matched_ids.id
-          and (
-            ((($5 = 'tg' AND f2.state_code = 100) OR ($5 = 'ex' AND f2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or f2.team_id = $7))
-            or ($5 = 'co' and f2.state_code = 200 and ($7 is null or f2.team_id = $7))
-            or ($5 = 'my' and $6 is not null and f2.user_id = $6 and ($8 is null or f2.state_code = $8))
-            or ($5 = 'te' and $7 is not null and $9 and f2.team_id = $7 and ($8 is null or f2.state_code = $8))
-          )
-        and (case when coalesce($2->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,f2.json,($2 || jsonb_strip_nulls(jsonb_build_object('flowType',$10,'asInput',$12))))) end)
-          order by f2.version desc, f2.modified_at desc
+          and (%4$s)
+          and (case when coalesce($2 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL, f2.json, ($2 || jsonb_strip_nulls(jsonb_build_object('flowType', $10, 'asInput', $12))))) end)
+        order by f2.version desc, f2.modified_at desc
         limit 1
       ) latest_row on true
     ),
@@ -87903,8 +88290,8 @@ begin
       select rank() over (order by counted_rows.search_score desc, counted_rows.modified_at desc, counted_rows.id)::bigint as rank,
              counted_rows.*
       from counted_rows
-    )
-    , paged_rows as materialized (
+    ),
+    paged_rows as materialized (
       select ranked_rows.*
       from ranked_rows
       order by ranked_rows.rank, ranked_rows.id
@@ -87914,10 +88301,11 @@ begin
     select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
            paged_rows.modified_at, payload.team_id, paged_rows.total_count
     from paged_rows
-    join public.flows payload on payload.id = paged_rows.id
-      and payload.version = paged_rows.version
+    join public.flows payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
     order by paged_rows.rank, paged_rows.id
-  $sql$, json_filter_clause, text_match_clause);
+  $sql$, json_filter_clause, text_match_clause, visibility_f, visibility_f2);
 
   return query execute v_sql
     using query_text, filter_condition_jsonb, normalized_page_size, normalized_page_current,
@@ -87945,6 +88333,8 @@ declare
   exact_query_id uuid;
   filter_condition_jsonb jsonb;
   json_filter_clause text;
+  visibility_l text;
+  visibility_l2 text;
   v_sql text;
   escaped_query_terms text[];
   text_match_clause text;
@@ -87952,20 +88342,30 @@ begin
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
   normalized_data_source := coalesce(nullif(lower(btrim(data_source)), ''), 'tg');
+  filter_condition_jsonb := coalesce(filter_condition, '{}'::jsonb);
+  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
+
   effective_user_id := private.dataset_search_effective_user_id(this_user_id);
   can_read_team_filter := private.dataset_search_can_read_team_filter(team_id_filter, effective_user_id);
+  if normalized_data_source = 'my' and effective_user_id is null then
+    return;
+  elsif normalized_data_source = 'te' and (team_id_filter is null or not can_read_team_filter) then
+    return;
+  elsif normalized_data_source = 'ex' and (select auth.uid()) is null then
+    return;
+  elsif normalized_data_source is null or normalized_data_source not in ('tg', 'ex', 'co', 'my', 'te') then
+    return;
+  end if;
+
   exact_query_id := case
     when coalesce(btrim(query_text) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', false)
       then btrim(query_text)::uuid
     else null::uuid
   end;
-  filter_condition_jsonb := coalesce(filter_condition, '{}'::jsonb);
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
   escaped_query_terms := private.pgroonga_escape_query_terms(query_terms);
   if cardinality(escaped_query_terms) = 0 then
     escaped_query_terms := private.pgroonga_escape_query_terms(array[query_text]);
   end if;
-  text_match_clause := 'where l.search_text &@~| $10';
 
   if exact_query_id is not null then
     return query
@@ -87973,9 +88373,9 @@ begin
         select l.id, 1.0::double precision as search_score
         from public.lifecyclemodels l
         where l.id = exact_query_id
-          and private.dataset_catalog_filter_matches(NULL, l.json, filter_condition_jsonb)
+          and private.dataset_catalog_filter_matches(null, l.json, filter_condition_jsonb)
           and (
-            (((normalized_data_source = 'tg' AND l.state_code = 100) OR (normalized_data_source = 'ex' AND l.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and (team_id_filter is null or l.team_id = team_id_filter))
+            (((normalized_data_source = 'tg' and l.state_code = 100) or (normalized_data_source = 'ex' and l.state_code = -1 and (select auth.uid()) is not null)) and (team_id_filter is null or l.team_id = team_id_filter))
             or (normalized_data_source = 'co' and l.state_code = 200 and (team_id_filter is null or l.team_id = team_id_filter))
             or (normalized_data_source = 'my' and effective_user_id is not null and l.user_id = effective_user_id and (state_code_filter is null or l.state_code = state_code_filter))
             or (normalized_data_source = 'te' and team_id_filter is not null and can_read_team_filter and l.team_id = team_id_filter and (state_code_filter is null or l.state_code = state_code_filter))
@@ -87983,19 +88383,19 @@ begin
         group by l.id
       ),
       latest_rows as (
-        select matched_ids.id, latest_row.json, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
+        select matched_ids.id, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
         from matched_ids
         join lateral (
-          select l2.json, l2.version, l2.modified_at, l2.team_id
+          select l2.version, l2.modified_at, l2.team_id
           from public.lifecyclemodels l2
           where l2.id = matched_ids.id
             and (
-              (((normalized_data_source = 'tg' AND l2.state_code = 100) OR (normalized_data_source = 'ex' AND l2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and (team_id_filter is null or l2.team_id = team_id_filter))
+              (((normalized_data_source = 'tg' and l2.state_code = 100) or (normalized_data_source = 'ex' and l2.state_code = -1 and (select auth.uid()) is not null)) and (team_id_filter is null or l2.team_id = team_id_filter))
               or (normalized_data_source = 'co' and l2.state_code = 200 and (team_id_filter is null or l2.team_id = team_id_filter))
               or (normalized_data_source = 'my' and effective_user_id is not null and l2.user_id = effective_user_id and (state_code_filter is null or l2.state_code = state_code_filter))
               or (normalized_data_source = 'te' and team_id_filter is not null and can_read_team_filter and l2.team_id = team_id_filter and (state_code_filter is null or l2.state_code = state_code_filter))
             )
-          and (case when coalesce(filter_condition_jsonb->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,l2.json,(filter_condition_jsonb))) end)
+            and (case when coalesce(filter_condition_jsonb -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, l2.json, filter_condition_jsonb) end)
           order by l2.version desc, l2.modified_at desc
           limit 1
         ) latest_row on true
@@ -88003,58 +88403,69 @@ begin
       counted_rows as (
         select latest_rows.*, count(*) over()::bigint as total_count
         from latest_rows
+      ),
+      paged_rows as materialized (
+        select 1::bigint as rank, counted_rows.id, counted_rows.version, counted_rows.modified_at,
+               counted_rows.team_id, counted_rows.total_count
+        from counted_rows
+        order by rank, counted_rows.id
+        limit normalized_page_size
+        offset (normalized_page_current - 1) * normalized_page_size
       )
-      select 1::bigint as rank, counted_rows.id, counted_rows.json, counted_rows.version, counted_rows.modified_at, counted_rows.team_id, counted_rows.total_count
-      from counted_rows
-      order by rank, counted_rows.id
-      limit normalized_page_size
-      offset (normalized_page_current - 1) * normalized_page_size;
+      select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
+             paged_rows.modified_at, paged_rows.team_id, paged_rows.total_count
+      from paged_rows
+      join public.lifecyclemodels payload
+        on payload.id = paged_rows.id
+       and payload.version = paged_rows.version
+      order by paged_rows.rank, paged_rows.id;
     return;
   end if;
 
+  visibility_l := case normalized_data_source
+    when 'tg' then 'l.state_code = 100 and ($7 is null or l.team_id = $7)'
+    when 'ex' then 'l.state_code = -1 and (select auth.uid()) is not null and ($7 is null or l.team_id = $7)'
+    when 'co' then 'l.state_code = 200 and ($7 is null or l.team_id = $7)'
+    when 'my' then '$6 is not null and l.user_id = $6 and ($8 is null or l.state_code = $8)'
+    when 'te' then '$7 is not null and $9 and l.team_id = $7 and ($8 is null or l.state_code = $8)'
+  end;
+  visibility_l2 := replace(visibility_l, 'l.', 'l2.');
+
+  text_match_clause := 'where l.search_text &@~| $10';
   json_filter_clause := case
     when filter_condition_jsonb = '{}'::jsonb then ''
-    else 'and private.dataset_catalog_filter_matches(NULL, l.json, $2)'
+    else 'and exists (select 1 from public.lifecyclemodels lf where lf.id = l.id and lf.version = l.version and private.dataset_catalog_filter_matches(null, lf.json, $2))'
   end;
 
+  -- M1: Keep PGroonga as the sole predicate in text_matches so pgroonga_score() is preserved.
   v_sql := format($sql$
     with text_matches as materialized (
       select l.id,
-             l.json,
+             l.version,
              l.state_code,
              l.team_id,
              l.user_id,
              pgroonga_score(l.tableoid, l.ctid) as search_score
       from public.lifecyclemodels l
-      %s
+      %1$s
     ),
     matched_ids as (
       select l.id, max(l.search_score) as search_score
       from text_matches l
-      where (
-          ((($5 = 'tg' AND l.state_code = 100) OR ($5 = 'ex' AND l.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or l.team_id = $7))
-          or ($5 = 'co' and l.state_code = 200 and ($7 is null or l.team_id = $7))
-          or ($5 = 'my' and $6 is not null and l.user_id = $6 and ($8 is null or l.state_code = $8))
-          or ($5 = 'te' and $7 is not null and $9 and l.team_id = $7 and ($8 is null or l.state_code = $8))
-        )
-        %s
+      where (%2$s)
+        %3$s
       group by l.id
     ),
     latest_rows as (
-      select matched_ids.id, latest_row.json, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
+      select matched_ids.id, latest_row.version, latest_row.modified_at, latest_row.team_id, matched_ids.search_score
       from matched_ids
       join lateral (
-        select l2.json, l2.version, l2.modified_at, l2.team_id
+        select l2.version, l2.modified_at, l2.team_id
         from public.lifecyclemodels l2
         where l2.id = matched_ids.id
-          and (
-            ((($5 = 'tg' AND l2.state_code = 100) OR ($5 = 'ex' AND l2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or l2.team_id = $7))
-            or ($5 = 'co' and l2.state_code = 200 and ($7 is null or l2.team_id = $7))
-            or ($5 = 'my' and $6 is not null and l2.user_id = $6 and ($8 is null or l2.state_code = $8))
-            or ($5 = 'te' and $7 is not null and $9 and l2.team_id = $7 and ($8 is null or l2.state_code = $8))
-          )
-        and (case when coalesce($2->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,l2.json,($2))) end)
-          order by l2.version desc, l2.modified_at desc
+          and (%4$s)
+          and (case when coalesce($2 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else private.dataset_catalog_filter_matches(null, l2.json, $2) end)
+        order by l2.version desc, l2.modified_at desc
         limit 1
       ) latest_row on true
     ),
@@ -88066,13 +88477,23 @@ begin
       select rank() over (order by counted_rows.search_score desc, counted_rows.modified_at desc, counted_rows.id)::bigint as rank,
              counted_rows.*
       from counted_rows
+    ),
+    paged_rows as materialized (
+      select ranked_rows.rank, ranked_rows.id, ranked_rows.version, ranked_rows.modified_at,
+             ranked_rows.team_id, ranked_rows.total_count
+      from ranked_rows
+      order by ranked_rows.rank, ranked_rows.id
+      limit $3
+      offset ($4 - 1) * $3
     )
-    select ranked_rows.rank, ranked_rows.id, ranked_rows.json, ranked_rows.version, ranked_rows.modified_at, ranked_rows.team_id, ranked_rows.total_count
-    from ranked_rows
-    order by ranked_rows.rank, ranked_rows.id
-    limit $3
-    offset ($4 - 1) * $3
-  $sql$, text_match_clause, json_filter_clause);
+    select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
+           paged_rows.modified_at, paged_rows.team_id, paged_rows.total_count
+    from paged_rows
+    join public.lifecyclemodels payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
+    order by paged_rows.rank, paged_rows.id
+  $sql$, text_match_clause, visibility_l, json_filter_clause, visibility_l2);
 
   return query execute v_sql
     using query_text, filter_condition_jsonb, normalized_page_size, normalized_page_current,
@@ -88262,6 +88683,8 @@ declare
   exact_query_id uuid;
   filter_condition_jsonb jsonb;
   json_filter_clause text;
+  visibility_p text;
+  visibility_p2 text;
   v_sql text;
   escaped_query_terms text[];
   text_match_clause text;
@@ -88269,23 +88692,33 @@ begin
   normalized_page_size := greatest(coalesce(page_size, 10), 1);
   normalized_page_current := greatest(coalesce(page_current, 1), 1);
   normalized_data_source := coalesce(nullif(lower(btrim(data_source)), ''), 'tg');
+  -- Low 3: Keep owner_draft_only guard before filter validation to match predecessor order.
   if owner_draft_only and normalized_data_source <> 'my' then
     return;
   end if;
+  filter_condition_jsonb := coalesce(filter_condition, '{}'::jsonb);
+  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
   effective_user_id := private.dataset_search_effective_user_id(this_user_id);
   can_read_team_filter := private.dataset_search_can_read_team_filter(team_id_filter, effective_user_id);
+  if normalized_data_source = 'my' and effective_user_id is null then
+    return;
+  elsif normalized_data_source = 'te' and (team_id_filter is null or not can_read_team_filter) then
+    return;
+  elsif normalized_data_source = 'ex' and (select auth.uid()) is null then
+    return;
+  elsif normalized_data_source is null or normalized_data_source not in ('tg', 'ex', 'co', 'my', 'te') then
+    return;
+  end if;
+
   exact_query_id := case
     when coalesce(btrim(query_text) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', false)
       then btrim(query_text)::uuid
     else null::uuid
   end;
-  filter_condition_jsonb := coalesce(filter_condition, '{}'::jsonb);
-  perform private.dataset_catalog_filter_validate(filter_condition_jsonb);
   escaped_query_terms := private.pgroonga_escape_query_terms(query_terms);
   if cardinality(escaped_query_terms) = 0 then
     escaped_query_terms := private.pgroonga_escape_query_terms(array[query_text]);
   end if;
-  text_match_clause := 'where p.search_text &@~| $11';
 
   if exact_query_id is not null then
     return query
@@ -88293,9 +88726,9 @@ begin
         select p.id, 1.0::double precision as search_score
         from public.processes p
         where p.id = exact_query_id
-          and private.dataset_catalog_filter_matches(NULL, p.json, filter_condition_jsonb)
+          and private.dataset_catalog_filter_matches(null, p.json, filter_condition_jsonb)
           and (
-            (((normalized_data_source = 'tg' AND p.state_code = 100) OR (normalized_data_source = 'ex' AND p.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and (team_id_filter is null or p.team_id = team_id_filter))
+            (((normalized_data_source = 'tg' and p.state_code = 100) or (normalized_data_source = 'ex' and p.state_code = -1 and (select auth.uid()) is not null)) and (team_id_filter is null or p.team_id = team_id_filter))
             or (normalized_data_source = 'co' and p.state_code = 200 and (team_id_filter is null or p.team_id = team_id_filter))
             or (normalized_data_source = 'my' and effective_user_id is not null and p.user_id = effective_user_id and (state_code_filter is null or p.state_code = state_code_filter) and (not owner_draft_only or (p.state_code = 0)) and p.state_code is distinct from 120)
             or (normalized_data_source = 'te' and team_id_filter is not null and can_read_team_filter and p.team_id = team_id_filter and (state_code_filter is null or p.state_code = state_code_filter) and p.state_code is distinct from 120)
@@ -88307,19 +88740,19 @@ begin
         group by p.id
       ),
       latest_rows as (
-        select matched_ids.id, latest_row.json, latest_row.version, latest_row.modified_at, latest_row.team_id, latest_row.model_id, matched_ids.search_score
+        select matched_ids.id, latest_row.version, latest_row.modified_at, latest_row.team_id, latest_row.model_id, matched_ids.search_score
         from matched_ids
         join lateral (
-          select p2.json, p2.version, p2.modified_at, p2.team_id, p2.model_id
+          select p2.version, p2.modified_at, p2.team_id, p2.model_id
           from public.processes p2
           where p2.id = matched_ids.id
             and (
-              (((normalized_data_source = 'tg' AND p2.state_code = 100) OR (normalized_data_source = 'ex' AND p2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and (team_id_filter is null or p2.team_id = team_id_filter))
+              (((normalized_data_source = 'tg' and p2.state_code = 100) or (normalized_data_source = 'ex' and p2.state_code = -1 and (select auth.uid()) is not null)) and (team_id_filter is null or p2.team_id = team_id_filter))
               or (normalized_data_source = 'co' and p2.state_code = 200 and (team_id_filter is null or p2.team_id = team_id_filter))
               or (normalized_data_source = 'my' and effective_user_id is not null and p2.user_id = effective_user_id and (state_code_filter is null or p2.state_code = state_code_filter) and (not owner_draft_only or (p2.state_code = 0)) and p2.state_code is distinct from 120)
               or (normalized_data_source = 'te' and team_id_filter is not null and can_read_team_filter and p2.team_id = team_id_filter and (state_code_filter is null or p2.state_code = state_code_filter) and p2.state_code is distinct from 120)
             )
-          and (case when coalesce(filter_condition_jsonb->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,p2.json,(filter_condition_jsonb)) and (coalesce(type_of_data_set_filter,'all')='all' or p2.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}'=type_of_data_set_filter)) end)
+            and (case when coalesce(filter_condition_jsonb -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else (private.dataset_catalog_filter_matches(null, p2.json, filter_condition_jsonb) and (coalesce(type_of_data_set_filter, 'all') = 'all' or p2.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = type_of_data_set_filter)) end)
           order by p2.version desc, p2.modified_at desc
           limit 1
         ) latest_row on true
@@ -88327,64 +88760,72 @@ begin
       counted_rows as (
         select latest_rows.*, count(*) over()::bigint as total_count
         from latest_rows
+      ),
+      paged_rows as materialized (
+        select 1::bigint as rank, counted_rows.id, counted_rows.version, counted_rows.modified_at,
+               counted_rows.team_id, counted_rows.model_id, counted_rows.total_count
+        from counted_rows
+        order by rank, counted_rows.id
+        limit normalized_page_size
+        offset (normalized_page_current - 1) * normalized_page_size
       )
-      select 1::bigint as rank, counted_rows.id, counted_rows.json, counted_rows.version, counted_rows.modified_at, counted_rows.team_id, counted_rows.model_id, counted_rows.total_count
-      from counted_rows
-      order by rank, counted_rows.id
-      limit normalized_page_size
-      offset (normalized_page_current - 1) * normalized_page_size;
+      select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
+             paged_rows.modified_at, paged_rows.team_id, paged_rows.model_id, paged_rows.total_count
+      from paged_rows
+      join public.processes payload
+        on payload.id = paged_rows.id
+       and payload.version = paged_rows.version
+      order by paged_rows.rank, paged_rows.id;
     return;
   end if;
 
+  visibility_p := case normalized_data_source
+    when 'tg' then 'p.state_code = 100 and ($7 is null or p.team_id = $7)'
+    when 'ex' then 'p.state_code = -1 and (select auth.uid()) is not null and ($7 is null or p.team_id = $7)'
+    when 'co' then 'p.state_code = 200 and ($7 is null or p.team_id = $7)'
+    when 'my' then '$6 is not null and p.user_id = $6 and ($8 is null or p.state_code = $8) and (not $12 or (p.state_code = 0)) and p.state_code is distinct from 120'
+    when 'te' then '$7 is not null and $9 and p.team_id = $7 and ($8 is null or p.state_code = $8) and p.state_code is distinct from 120'
+  end;
+  visibility_p2 := replace(visibility_p, 'p.', 'p2.');
+
+  text_match_clause := 'where p.search_text &@~| $11';
   json_filter_clause := case
-    when filter_condition_jsonb = '{}'::jsonb then ''
-    else 'and private.dataset_catalog_filter_matches(NULL, p.json, $2)'
+    when filter_condition_jsonb = '{}'::jsonb and coalesce(type_of_data_set_filter, 'all') = 'all' then ''
+    when filter_condition_jsonb = '{}'::jsonb then 'and exists (select 1 from public.processes pf where pf.id = p.id and pf.version = p.version and pf.json #>> ''{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}'' = $10)'
+    when coalesce(type_of_data_set_filter, 'all') = 'all' then 'and exists (select 1 from public.processes pf where pf.id = p.id and pf.version = p.version and private.dataset_catalog_filter_matches(null, pf.json, $2))'
+    else 'and exists (select 1 from public.processes pf where pf.id = p.id and pf.version = p.version and private.dataset_catalog_filter_matches(null, pf.json, $2) and pf.json #>> ''{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}'' = $10)'
   end;
 
+  -- M1: Keep PGroonga as the sole predicate in text_matches so pgroonga_score() is never
+  -- zeroed by a B-tree visibility scan; drop json before sorting/windowing/pagination.
   v_sql := format($sql$
     with text_matches as materialized (
       select p.id,
-             p.json,
+             p.version,
              p.state_code,
              p.team_id,
              p.user_id,
-             p.model_id,
-             p.review_id,
              pgroonga_score(p.tableoid, p.ctid) as search_score
       from public.processes p
-      %s
+      %1$s
     ),
     matched_ids as (
       select p.id, max(p.search_score) as search_score
       from text_matches p
-      where (
-          ((($5 = 'tg' AND p.state_code = 100) OR ($5 = 'ex' AND p.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or p.team_id = $7))
-          or ($5 = 'co' and p.state_code = 200 and ($7 is null or p.team_id = $7))
-          or ($5 = 'my' and $6 is not null and p.user_id = $6 and ($8 is null or p.state_code = $8) and (not $12 or (p.state_code = 0)) and p.state_code is distinct from 120)
-          or ($5 = 'te' and $7 is not null and $9 and p.team_id = $7 and ($8 is null or p.state_code = $8) and p.state_code is distinct from 120)
-        )
-        %s
-        and (
-          coalesce($10, 'all') = 'all'
-          or p.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = $10
-        )
+      where (%2$s)
+        %3$s
       group by p.id
     ),
     latest_rows as (
-      select matched_ids.id, latest_row.json, latest_row.version, latest_row.modified_at, latest_row.team_id, latest_row.model_id, matched_ids.search_score
+      select matched_ids.id, latest_row.version, latest_row.modified_at, latest_row.team_id, latest_row.model_id, matched_ids.search_score
       from matched_ids
       join lateral (
-        select p2.json, p2.version, p2.modified_at, p2.team_id, p2.model_id
+        select p2.version, p2.modified_at, p2.team_id, p2.model_id
         from public.processes p2
         where p2.id = matched_ids.id
-          and (
-            ((($5 = 'tg' AND p2.state_code = 100) OR ($5 = 'ex' AND p2.state_code = -1 AND (SELECT auth.uid()) IS NOT NULL)) and ($7 is null or p2.team_id = $7))
-            or ($5 = 'co' and p2.state_code = 200 and ($7 is null or p2.team_id = $7))
-            or ($5 = 'my' and $6 is not null and p2.user_id = $6 and ($8 is null or p2.state_code = $8) and (not $12 or (p2.state_code = 0)) and p2.state_code is distinct from 120)
-            or ($5 = 'te' and $7 is not null and $9 and p2.team_id = $7 and ($8 is null or p2.state_code = $8) and p2.state_code is distinct from 120)
-          )
-        and (case when coalesce($2->'classification','[]'::jsonb)='[]'::jsonb then true else (private.dataset_catalog_filter_matches(NULL,p2.json,($2)) and (coalesce($10,'all')='all' or p2.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}'=$10)) end)
-          order by p2.version desc, p2.modified_at desc
+          and (%4$s)
+          and (case when coalesce($2 -> 'classification', '[]'::jsonb) = '[]'::jsonb then true else (private.dataset_catalog_filter_matches(null, p2.json, $2) and (coalesce($10, 'all') = 'all' or p2.json #>> '{processDataSet,modellingAndValidation,LCIMethodAndAllocation,typeOfDataSet}' = $10)) end)
+        order by p2.version desc, p2.modified_at desc
         limit 1
       ) latest_row on true
     ),
@@ -88396,13 +88837,23 @@ begin
       select rank() over (order by counted_rows.search_score desc, counted_rows.modified_at desc, counted_rows.id)::bigint as rank,
              counted_rows.*
       from counted_rows
+    ),
+    paged_rows as materialized (
+      select ranked_rows.rank, ranked_rows.id, ranked_rows.version, ranked_rows.modified_at,
+             ranked_rows.team_id, ranked_rows.model_id, ranked_rows.total_count
+      from ranked_rows
+      order by ranked_rows.rank, ranked_rows.id
+      limit $3
+      offset ($4 - 1) * $3
     )
-    select ranked_rows.rank, ranked_rows.id, ranked_rows.json, ranked_rows.version, ranked_rows.modified_at, ranked_rows.team_id, ranked_rows.model_id, ranked_rows.total_count
-    from ranked_rows
-    order by ranked_rows.rank, ranked_rows.id
-    limit $3
-    offset ($4 - 1) * $3
-  $sql$, text_match_clause, json_filter_clause);
+    select paged_rows.rank, paged_rows.id, payload.json, paged_rows.version,
+           paged_rows.modified_at, paged_rows.team_id, paged_rows.model_id, paged_rows.total_count
+    from paged_rows
+    join public.processes payload
+      on payload.id = paged_rows.id
+     and payload.version = paged_rows.version
+    order by paged_rows.rank, paged_rows.id
+  $sql$, text_match_clause, visibility_p, json_filter_clause, visibility_p2);
 
   return query execute v_sql
     using query_text, filter_condition_jsonb, normalized_page_size, normalized_page_current,
@@ -118454,6 +118905,10 @@ CREATE INDEX "flows_user_id_created_at_idx" ON "public"."flows" USING "btree" ("
 
 
 
+CREATE INDEX "flows_user_id_id_version_modified_at_latest_idx" ON "public"."flows" USING "btree" ("user_id", "id", "version" DESC, "modified_at" DESC) INCLUDE ("created_at", "team_id", "state_code");
+
+
+
 CREATE INDEX "flows_user_id_state_code_id_version_modified_at_idx" ON "public"."flows" USING "btree" ("user_id", "state_code", "id", "version" DESC, "modified_at" DESC);
 
 
@@ -118531,6 +118986,10 @@ CREATE INDEX "lifecyclemodels_team_id_state_code_id_version_modified_at_idx" ON 
 
 
 CREATE INDEX "lifecyclemodels_user_id_created_at_idx" ON "public"."lifecyclemodels" USING "btree" ("user_id", "created_at" DESC);
+
+
+
+CREATE INDEX "lifecyclemodels_user_id_id_version_modified_at_latest_idx" ON "public"."lifecyclemodels" USING "btree" ("user_id", "id", "version" DESC, "modified_at" DESC) INCLUDE ("created_at", "team_id", "state_code");
 
 
 
@@ -118619,6 +119078,10 @@ CREATE INDEX "processes_team_id_state_code_id_version_modified_at_idx" ON "publi
 
 
 CREATE INDEX "processes_user_id_created_at_idx" ON "public"."processes" USING "btree" ("user_id", "created_at" DESC);
+
+
+
+CREATE INDEX "processes_user_id_id_version_modified_at_latest_idx" ON "public"."processes" USING "btree" ("user_id", "id", "version" DESC, "modified_at" DESC) INCLUDE ("created_at", "team_id", "state_code", "model_id", "model_version");
 
 
 
