@@ -32,9 +32,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-15
-lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
-lastReviewedNote: "Database #1062 reconciles Main replay guards and isolation of historical artifacts. The Dev-only versions and release boundaries are preserved."
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: 9259ed49f4d97946bd8d4d521f7c09b6fbc4b6d8
+lastReviewedNote: "Database #1076 optimizes api.search_open_data_catalog and api.hybrid_search_open_data_catalog with late materialization, upfront filter validation, offset bounds, and empty-filter omission while preserving exact signatures, ACLs, and covering-index behavior."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
@@ -537,9 +537,11 @@ not enable hosted runtime flags or grant publication/scientific authority.
 ## Existing database baseline details
 
 Open Data catalog or publication changes must additionally run the focused
-`supabase/tests/20260923_open_data_catalog_publications.sql` and
-`supabase/tests/20261009_dataset_display_settings.sql` and
-`supabase/tests/20261009_dataset_display_list_page_hydration.sql` pgTAP suites and
+`supabase/tests/20260923_open_data_catalog_publications.sql`,
+`supabase/tests/20261009_dataset_display_settings.sql`,
+`supabase/tests/20261009_dataset_display_list_page_hydration.sql`,
+`supabase/tests/20261013_dataset_classification_catalog.sql`, and
+`supabase/tests/20261224_open_data_catalog_late_materialization.sql` pgTAP suites and
 record any pre-existing local migration-history drift separately from failures
 in the new migration.
 

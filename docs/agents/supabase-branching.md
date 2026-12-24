@@ -22,9 +22,9 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-15
-lastReviewedCommit: e377cae1cce39e355d3b20fc8d10f3d4d4494cab
-lastReviewedNote: "Database #1062 reconciles Main replay guards and isolation of historical artifacts. The Dev-only versions and release boundaries are preserved."
+lastReviewedAt: 2026-12-24
+lastReviewedCommit: 9259ed49f4d97946bd8d4d521f7c09b6fbc4b6d8
+lastReviewedNote: "Database #1076 optimizes api.search_open_data_catalog and api.hybrid_search_open_data_catalog with late materialization, upfront filter validation, offset bounds, and empty-filter omission while preserving exact signatures, ACLs, and covering-index behavior."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml

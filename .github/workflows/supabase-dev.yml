@@ -422,6 +422,7 @@ jobs:
           supabase test db supabase/tests/20261009_dataset_display_settings.sql
           supabase test db supabase/tests/20261009_dataset_display_list_page_hydration.sql
           supabase test db supabase/tests/20261013_dataset_classification_catalog.sql
+          supabase test db supabase/tests/20261224_open_data_catalog_late_materialization.sql
           supabase test db supabase/tests/20261010_portal_display_brand_foundation.sql
           supabase test db supabase/tests/20261010_portal_display_readers.sql
           supabase test db supabase/tests/20261129_portal_sitemap_shard_v3_available_locales.sql
