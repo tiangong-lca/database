@@ -84,7 +84,26 @@ jobs:
   local-contract:
     name: Rebuild and verify database contract
     needs: [pr-scope]
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{
+        (
+          github.repository == 'tiangong-lca/database' &&
+          github.repository_id == '1200946964' &&
+          github.repository_owner_id == '327771381' &&
+          github.actor != 'dependabot[bot]' &&
+          (
+            github.event_name == 'workflow_dispatch' ||
+            (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+            (
+              github.event_name == 'pull_request' &&
+              github.event.pull_request.head.repo.full_name == github.repository &&
+              github.event.pull_request.user.login != 'dependabot[bot]'
+            )
+          ) &&
+          contains(format(',{0},', vars.CI_LOCAL_PLATFORMS), ',linux-kvm,')
+        ) && fromJSON(format('["self-hosted","tg-database-linux-kvm","tg-run-{0}-{1}"]', github.run_id, github.run_attempt))
+        || 'ubuntu-latest'
+      }}
     outputs:
       deploy_required: ${{ steps.dev_scope.outputs.required }}
     env:
