@@ -25,7 +25,6 @@ declare
   v_command text;
   v_capability_id text;
   v_capability_count integer;
-  v_legacy_review_capability text;
 begin
   if v_client_id is null then
     return;
@@ -47,15 +46,16 @@ begin
       and routine.proname = v_route_name
       and manifest.allow_authenticated;
 
-    -- Preserve admission for clients explicitly granted the previous capability
-    -- on either exact route. The author grant cannot stand in for either group.
-    if v_capability_id = 'CLI-REVIEW-AUTHOR-01' then
-      v_legacy_review_capability := case v_route_name
-        when 'cmd_review_submit' then 'NX-CMD-01'
-        when 'qry_review_get_items' then 'NX-REV-01'
-      end;
-    elsif v_route_name = 'qry_review_get_comment_items' and v_capability_id = 'NX-REV-01' then
-      v_legacy_review_capability := 'CLI-REVIEW-AUTHOR-01';
+    if coalesce(v_capability_count, 0) = 1 and (
+      private.oauth_client_has_capability(v_capability_id)
+      or exists (
+        select 1
+        from private.api_route_capability_aliases as alias
+        where alias.route_name = v_route_name
+          and private.oauth_client_has_capability(alias.capability_id)
+      )
+    ) then
+      return;
     end if;
   else
     v_profile := coalesce(
@@ -83,16 +83,14 @@ begin
     where relation_grant.relation_schema = v_profile
       and relation_grant.relation_name = v_route_name
       and relation_grant.command = v_command;
+
+    if coalesce(v_capability_count, 0) = 1 and private.oauth_client_has_capability(v_capability_id) then
+      return;
+    end if;
   end if;
 
-  if coalesce(v_capability_count, 0) <> 1
-     or not (
-       private.oauth_client_has_capability(v_capability_id)
-       or private.oauth_client_has_capability(v_legacy_review_capability)
-     ) then
-    raise insufficient_privilege using
-      message = 'OAuth client is not authorized for this API route';
-  end if;
+  raise insufficient_privilege using
+    message = 'OAuth client is not authorized for this API route';
 end;
 $$;
 
@@ -105,3 +103,5 @@ GRANT ALL ON FUNCTION "api"."oauth_client_pre_request"() TO "anon";
 GRANT ALL ON FUNCTION "api"."oauth_client_pre_request"() TO "authenticated";
 
 GRANT ALL ON FUNCTION "api"."oauth_client_pre_request"() TO "service_role";
+
+GRANT ALL ON FUNCTION "api"."oauth_client_pre_request"() TO "api_internal_executor";

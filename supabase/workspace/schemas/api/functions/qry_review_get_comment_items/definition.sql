@@ -4,7 +4,8 @@ CREATE OR REPLACE FUNCTION "api"."qry_review_get_comment_items"("p_review_id" "u
     AS $$
   with visible as materialized (
     select r.*, lower(coalesce(p_scope, 'auto')) as requested_scope,
-      private.oauth_client_has_capability('NX-REV-01') as participant_access
+      (private.oauth_client_has_capability('NX-REV-01')
+       or private.oauth_client_has_capability('CLI-REVIEW-READ-01')) as participant_access
     from api.qry_review_get_items(array[p_review_id]) as r
   ), scoped as (
     select r.*, case

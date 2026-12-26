@@ -17014,10 +17014,10 @@ $_$;
 ALTER FUNCTION "api"."cmd_review_save_assignment_draft"("p_review_id" "uuid", "p_reviewer_ids" "jsonb", "p_audit" "jsonb") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb" DEFAULT '{}'::"jsonb", "p_expected_revision_checksum" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
-    AS $$
+    AS $_$
 declare
   v_actor uuid := auth.uid();
   v_review private.reviews%rowtype;
@@ -17025,9 +17025,20 @@ declare
   v_comment_json jsonb := coalesce(p_json, '{}'::jsonb);
   v_review_json jsonb;
   v_previous_comment_state integer;
+  v_expected_checksum text := nullif(pg_catalog.btrim(p_expected_revision_checksum), '');
+  v_has_cmd boolean := private.oauth_client_has_capability('NX-CMD-01');
 begin
   if v_actor is null then
     return pg_catalog.jsonb_build_object('ok', false, 'code', 'AUTH_REQUIRED', 'status', 401, 'message', 'Authentication required');
+  end if;
+  if not v_has_cmd and not private.oauth_client_has_capability('CLI-REVIEW-DRAFT-01') then
+    raise insufficient_privilege using message = 'OAuth client is not authorized for this API route';
+  end if;
+  if v_expected_checksum is not null and v_expected_checksum !~ '^[0-9a-fA-F]{64}$' then
+    return pg_catalog.jsonb_build_object(
+      'ok', false, 'code', 'INVALID_REVISION_CHECKSUM', 'status', 400,
+      'message', 'Expected revision checksum must contain 64 hexadecimal characters'
+    );
   end if;
   if coalesce(pg_catalog.jsonb_typeof(v_comment_json), 'null') <> 'object' then
     return pg_catalog.jsonb_build_object('ok', false, 'code', 'INVALID_COMMENT_JSON', 'status', 400, 'message', 'comment json must be an object');
@@ -17041,7 +17052,7 @@ begin
   if not found then
     return pg_catalog.jsonb_build_object('ok', false, 'code', 'REVIEW_NOT_FOUND', 'status', 404, 'message', 'Review not found');
   end if;
-  if v_review.state_code <> 1 then
+  if v_review.state_code is distinct from 1 then
     return pg_catalog.jsonb_build_object(
       'ok', false,
       'code', 'INVALID_REVIEW_STATE',
@@ -17055,19 +17066,42 @@ begin
     return pg_catalog.jsonb_build_object('ok', false, 'code', 'REVIEWER_REQUIRED', 'status', 403, 'message', 'Only assigned reviewers can edit review comments');
   end if;
 
+  -- Compare the locked revision only after establishing assignment. A
+  -- mismatch must not disclose the current checksum to an unrelated actor.
+  if v_expected_checksum is not null
+     and pg_catalog.lower(coalesce(v_review.submitted_revision_checksum, '')) <> pg_catalog.lower(v_expected_checksum) then
+    return pg_catalog.jsonb_build_object(
+      'ok', false, 'code', 'REVIEW_REVISION_MISMATCH', 'status', 409,
+      'message', 'The submitted review revision has changed',
+      'details', pg_catalog.jsonb_build_object(
+        'expected_revision_checksum', v_expected_checksum,
+        'current_revision_checksum', v_review.submitted_revision_checksum
+      )
+    );
+  end if;
+
   select comment_row.* into v_comment
   from private.comments as comment_row
   where comment_row.review_id = p_review_id and comment_row.reviewer_id = v_actor
   for update;
 
-  if found and v_comment.state_code not in (0, 1, -3) then
-    return pg_catalog.jsonb_build_object(
-      'ok', false,
-      'code', 'INVALID_COMMENT_STATE',
-      'status', 409,
-      'message', 'This reviewer comment can no longer be edited',
-      'details', pg_catalog.jsonb_build_object('state_code', v_comment.state_code)
-    );
+  if found then
+    if not v_has_cmd then
+      -- The legacy column is nullable. Only an explicit pending state is editable.
+      if v_comment.state_code is distinct from 0 then
+        return pg_catalog.jsonb_build_object(
+          'ok', false, 'code', 'REVIEW_COMMENT_ALREADY_SUBMITTED', 'status', 409,
+          'message', 'Submitted reviewer opinion cannot be overwritten via draft capability',
+          'details', pg_catalog.jsonb_build_object('state_code', v_comment.state_code)
+        );
+      end if;
+    elsif v_comment.state_code not in (0, 1, -3) then
+      return pg_catalog.jsonb_build_object(
+        'ok', false, 'code', 'INVALID_COMMENT_STATE', 'status', 409,
+        'message', 'This reviewer comment can no longer be edited',
+        'details', pg_catalog.jsonb_build_object('state_code', v_comment.state_code)
+      );
+    end if;
   end if;
 
   v_previous_comment_state := v_comment.state_code;
@@ -17118,13 +17152,13 @@ begin
     )
   );
 end;
-$$;
+$_$;
 
 
-ALTER FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") OWNER TO "postgres";
+ALTER FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") IS 'Stores an assigned reviewer draft only while the review is active; re-editing a submitted opinion resets its state to pending without provisioning references.';
+COMMENT ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") IS 'Save an assigned active review draft with optional revision matching. Only first-party or NX-CMD-01 sessions may reopen submitted opinions.';
 
 
 
@@ -23858,7 +23892,6 @@ declare
   v_command text;
   v_capability_id text;
   v_capability_count integer;
-  v_legacy_review_capability text;
 begin
   if v_client_id is null then
     return;
@@ -23880,15 +23913,16 @@ begin
       and routine.proname = v_route_name
       and manifest.allow_authenticated;
 
-    -- Preserve admission for clients explicitly granted the previous capability
-    -- on either exact route. The author grant cannot stand in for either group.
-    if v_capability_id = 'CLI-REVIEW-AUTHOR-01' then
-      v_legacy_review_capability := case v_route_name
-        when 'cmd_review_submit' then 'NX-CMD-01'
-        when 'qry_review_get_items' then 'NX-REV-01'
-      end;
-    elsif v_route_name = 'qry_review_get_comment_items' and v_capability_id = 'NX-REV-01' then
-      v_legacy_review_capability := 'CLI-REVIEW-AUTHOR-01';
+    if coalesce(v_capability_count, 0) = 1 and (
+      private.oauth_client_has_capability(v_capability_id)
+      or exists (
+        select 1
+        from private.api_route_capability_aliases as alias
+        where alias.route_name = v_route_name
+          and private.oauth_client_has_capability(alias.capability_id)
+      )
+    ) then
+      return;
     end if;
   else
     v_profile := coalesce(
@@ -23916,16 +23950,14 @@ begin
     where relation_grant.relation_schema = v_profile
       and relation_grant.relation_name = v_route_name
       and relation_grant.command = v_command;
+
+    if coalesce(v_capability_count, 0) = 1 and private.oauth_client_has_capability(v_capability_id) then
+      return;
+    end if;
   end if;
 
-  if coalesce(v_capability_count, 0) <> 1
-     or not (
-       private.oauth_client_has_capability(v_capability_id)
-       or private.oauth_client_has_capability(v_legacy_review_capability)
-     ) then
-    raise insufficient_privilege using
-      message = 'OAuth client is not authorized for this API route';
-  end if;
+  raise insufficient_privilege using
+    message = 'OAuth client is not authorized for this API route';
 end;
 $$;
 
@@ -29652,6 +29684,34 @@ $_$;
 ALTER FUNCTION "api"."qry_review_get_admin_queue_items"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "api"."qry_review_get_admin_queue_items_strict_v1"("p_status" "text" DEFAULT NULL::"text", "p_page" integer DEFAULT 1, "p_page_size" integer DEFAULT 50, "p_sort_by" "text" DEFAULT 'modified_at'::"text", "p_sort_order" "text" DEFAULT 'desc'::"text", "p_display_mode" "text" DEFAULT 'all'::"text", "p_target_table" "text" DEFAULT NULL::"text", "p_query" "text" DEFAULT NULL::"text") RETURNS TABLE("id" "uuid", "data_id" "uuid", "data_version" "text", "state_code" integer, "review_kind" "text", "target_table" "text", "reviewer_id" "jsonb", "json" "jsonb", "deadline" timestamp with time zone, "created_at" timestamp with time zone, "modified_at" timestamp with time zone, "comment_state_codes" "jsonb", "reviewer_count" integer, "completed_reviewer_count" integer, "approve_opinion_count" integer, "reject_opinion_count" integer, "root_matches_status" boolean, "root_can_read" boolean, "has_rejection_info" boolean, "total_count" bigint)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_actor uuid := auth.uid();
+  v_status text := pg_catalog.lower(pg_catalog.btrim(coalesce(p_status, '')));
+begin
+  if v_actor is null then
+    raise exception using errcode = '42501', message = 'AUTH_REQUIRED';
+  end if;
+  if not api.cmd_review_is_review_admin(v_actor) then
+    raise exception using errcode = '42501', message = 'REVIEW_ROLE_REQUIRED';
+  end if;
+  if v_status not in ('', 'all', 'unassigned', 'in-progress', 'completed') then
+    raise exception using errcode = '22023', message = 'INVALID_REVIEW_QUEUE_STATUS';
+  end if;
+
+  return query select * from api.qry_review_get_admin_queue_items_v6(
+    nullif(v_status, ''), p_page, p_page_size, p_sort_by, p_sort_order, p_display_mode, p_target_table, p_query
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "api"."qry_review_get_admin_queue_items_strict_v1"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "api"."qry_review_get_admin_queue_items_v3"("p_status" "text" DEFAULT NULL::"text", "p_page" integer DEFAULT 1, "p_page_size" integer DEFAULT 50, "p_sort_by" "text" DEFAULT 'modified_at'::"text", "p_sort_order" "text" DEFAULT 'desc'::"text", "p_display_mode" "text" DEFAULT 'all'::"text", "p_target_table" "text" DEFAULT NULL::"text") RETURNS TABLE("id" "uuid", "data_id" "uuid", "data_version" "text", "state_code" integer, "review_kind" "text", "target_table" "text", "reviewer_id" "jsonb", "json" "jsonb", "deadline" timestamp with time zone, "created_at" timestamp with time zone, "modified_at" timestamp with time zone, "comment_state_codes" "jsonb", "root_matches_status" boolean, "root_can_read" boolean, "total_count" bigint)
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -30222,13 +30282,64 @@ COMMENT ON FUNCTION "api"."qry_review_get_admin_root_queue_items_v2"("p_status" 
 
 
 
+CREATE OR REPLACE FUNCTION "api"."qry_review_get_capabilities_v1"() RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_actor uuid := auth.uid();
+  v_is_admin boolean;
+  v_is_member boolean;
+  v_has_read boolean;
+  v_has_author boolean;
+  v_has_draft boolean;
+  v_has_cmd boolean;
+begin
+  if v_actor is null then
+    raise exception using errcode = '42501', message = 'AUTH_REQUIRED';
+  end if;
+
+  v_is_admin := api.cmd_review_is_review_admin(v_actor);
+  v_is_member := api.cmd_review_is_review_member(v_actor);
+  v_has_read := private.oauth_client_has_capability('CLI-REVIEW-READ-01')
+             or private.oauth_client_has_capability('NX-REV-01');
+  v_has_author := private.oauth_client_has_capability('CLI-REVIEW-AUTHOR-01') or v_has_read;
+  v_has_cmd := private.oauth_client_has_capability('NX-CMD-01');
+  v_has_draft := private.oauth_client_has_capability('CLI-REVIEW-DRAFT-01') or v_has_cmd;
+
+  return pg_catalog.jsonb_build_object(
+    'roles', pg_catalog.array_remove(array[
+      case when v_is_admin then 'review-admin' end,
+      case when v_is_member then 'review-member' end
+    ], null),
+    'capabilities', pg_catalog.jsonb_build_object(
+      'listSubmitterReviews', v_has_author,
+      'listAdminQueue', v_is_admin and v_has_read,
+      'listReviewerQueue', v_is_member and v_has_read,
+      'readPackageClosure', (v_is_admin or v_is_member) and v_has_read,
+      'readOpinions', v_has_author or ((v_is_admin or v_is_member) and v_has_read),
+      'viewReviewerWorkload', v_is_admin and v_has_read,
+      'saveCommentDraft', v_is_member and v_has_draft,
+      'submitDecision', v_is_member and v_has_cmd,
+      'assignReviewers', v_is_admin and v_has_cmd,
+      'finalizeReview', v_is_admin and v_has_cmd
+    )
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "api"."qry_review_get_capabilities_v1"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "api"."qry_review_get_comment_items"("p_review_id" "uuid", "p_scope" "text" DEFAULT 'auto'::"text") RETURNS TABLE("review_id" "uuid", "reviewer_id" "uuid", "state_code" integer, "json" "jsonb", "created_at" timestamp with time zone, "modified_at" timestamp with time zone)
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'api', 'private', 'public', 'util', 'extensions', 'pg_temp'
     AS $$
   with visible as materialized (
     select r.*, lower(coalesce(p_scope, 'auto')) as requested_scope,
-      private.oauth_client_has_capability('NX-REV-01') as participant_access
+      (private.oauth_client_has_capability('NX-REV-01')
+       or private.oauth_client_has_capability('CLI-REVIEW-READ-01')) as participant_access
     from api.qry_review_get_items(array[p_review_id]) as r
   ), scoped as (
     select r.*, case
@@ -30278,7 +30389,8 @@ CREATE OR REPLACE FUNCTION "api"."qry_review_get_items"("p_review_ids" "uuid"[] 
   with actor as materialized (
     select
       auth.uid() as id,
-      private.oauth_client_has_capability('NX-REV-01') as participant_access,
+      (private.oauth_client_has_capability('NX-REV-01')
+       or private.oauth_client_has_capability('CLI-REVIEW-READ-01')) as participant_access,
       private.oauth_client_has_capability('CLI-REVIEW-AUTHOR-01') as author_access
   )
   select
@@ -30497,6 +30609,34 @@ $_$;
 
 
 ALTER FUNCTION "api"."qry_review_get_member_queue_items"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "api"."qry_review_get_member_queue_items_strict_v1"("p_status" "text" DEFAULT 'pending'::"text", "p_page" integer DEFAULT 1, "p_page_size" integer DEFAULT 50, "p_sort_by" "text" DEFAULT 'modified_at'::"text", "p_sort_order" "text" DEFAULT 'desc'::"text", "p_display_mode" "text" DEFAULT 'all'::"text", "p_target_table" "text" DEFAULT NULL::"text", "p_query" "text" DEFAULT NULL::"text") RETURNS TABLE("id" "uuid", "data_id" "uuid", "data_version" "text", "review_state_code" integer, "review_kind" "text", "target_table" "text", "reviewer_id" "jsonb", "json" "jsonb", "deadline" timestamp with time zone, "created_at" timestamp with time zone, "modified_at" timestamp with time zone, "comment_state_code" integer, "comment_json" "jsonb", "comment_created_at" timestamp with time zone, "comment_modified_at" timestamp with time zone, "reviewer_count" integer, "completed_reviewer_count" integer, "approve_opinion_count" integer, "reject_opinion_count" integer, "root_matches_status" boolean, "root_can_read" boolean, "actor_has_rejection_info" boolean, "total_count" bigint)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_actor uuid := auth.uid();
+  v_status text := pg_catalog.lower(pg_catalog.btrim(coalesce(p_status, 'pending')));
+begin
+  if v_actor is null then
+    raise exception using errcode = '42501', message = 'AUTH_REQUIRED';
+  end if;
+  if not api.cmd_review_is_review_member(v_actor) then
+    raise exception using errcode = '42501', message = 'REVIEW_ROLE_REQUIRED';
+  end if;
+  if v_status not in ('pending', 'submitted', 'completed') then
+    raise exception using errcode = '22023', message = 'INVALID_REVIEW_QUEUE_STATUS';
+  end if;
+
+  return query select * from api.qry_review_get_member_queue_items_v6(
+    v_status, p_page, p_page_size, p_sort_by, p_sort_order, p_display_mode, p_target_table, p_query
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "api"."qry_review_get_member_queue_items_strict_v1"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "api"."qry_review_get_member_queue_items_v3"("p_status" "text" DEFAULT 'pending'::"text", "p_page" integer DEFAULT 1, "p_page_size" integer DEFAULT 50, "p_sort_by" "text" DEFAULT 'modified_at'::"text", "p_sort_order" "text" DEFAULT 'desc'::"text", "p_display_mode" "text" DEFAULT 'all'::"text", "p_target_table" "text" DEFAULT NULL::"text") RETURNS TABLE("id" "uuid", "data_id" "uuid", "data_version" "text", "review_state_code" integer, "review_kind" "text", "target_table" "text", "reviewer_id" "jsonb", "json" "jsonb", "deadline" timestamp with time zone, "created_at" timestamp with time zone, "modified_at" timestamp with time zone, "comment_state_code" integer, "comment_json" "jsonb", "comment_created_at" timestamp with time zone, "comment_modified_at" timestamp with time zone, "root_matches_status" boolean, "root_can_read" boolean, "total_count" bigint)
@@ -31340,6 +31480,70 @@ ALTER FUNCTION "api"."qry_review_get_member_workload_items_v1"("p_reviewer_id" "
 
 COMMENT ON FUNCTION "api"."qry_review_get_member_workload_items_v1"("p_reviewer_id" "uuid", "p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") IS 'Review-admin-only paginated drill-down for one reviewer workload, using the same classification as member counts.';
 
+
+
+CREATE OR REPLACE FUNCTION "api"."qry_review_get_member_workload_summary_v1"("p_page" integer DEFAULT 1, "p_page_size" integer DEFAULT 50, "p_sort_by" "text" DEFAULT 'created_at'::"text", "p_sort_order" "text" DEFAULT 'desc'::"text", "p_role" "text" DEFAULT NULL::"text") RETURNS TABLE("user_id" "uuid", "team_id" "uuid", "role" "text", "display_name" "text", "pending_count" bigint, "reviewed_count" bigint, "created_at" timestamp with time zone, "modified_at" timestamp with time zone, "total_count" bigint)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+declare
+  v_actor uuid := auth.uid();
+  v_limit integer := greatest(1, least(coalesce(p_page_size, 50), 100));
+  v_offset bigint := (greatest(coalesce(p_page, 1), 1)::bigint - 1) * v_limit;
+  v_order_by text := api.cmd_membership_resolve_member_order_by(p_sort_by, true);
+  v_order_dir text := api.cmd_membership_resolve_sort_direction(p_sort_order);
+begin
+  if v_actor is null then
+    raise exception using errcode = '42501', message = 'AUTH_REQUIRED';
+  end if;
+  if not api.cmd_review_is_review_admin(v_actor) then
+    raise exception using errcode = '42501', message = 'REVIEW_ROLE_REQUIRED';
+  end if;
+  if p_role is not null and p_role not in ('review-admin', 'review-member') then
+    raise exception using errcode = '22023', message = 'INVALID_REVIEW_ROLE_FILTER';
+  end if;
+
+  -- Use only the resolvers' fixed SQL fragments. Email is not a summary
+  -- column or a sort key, even when the caller requests the legacy sort.
+  if v_order_by = 'm.email' then
+    v_order_by := 'm.created_at';
+  end if;
+  return query execute pg_catalog.format(
+    $sql$
+      with members as (
+        select
+          role_row.user_id,
+          role_row.team_id,
+          role_row.role::text as role,
+          coalesce(nullif(pg_catalog.btrim(user_row.raw_user_meta_data->>'display_name'), ''), '-') as display_name,
+          workload.pending_count,
+          workload.reviewed_count,
+          role_row.created_at,
+          role_row.modified_at
+        from private.roles as role_row
+        left join private.users as user_row on user_row.id = role_row.user_id
+        cross join lateral (
+          select
+            count(*) filter (where item.workload_status = 'pending') as pending_count,
+            count(*) filter (where item.workload_status = 'reviewed') as reviewed_count
+          from private.review_member_workload_classification_v1(role_row.user_id) as item
+        ) as workload
+        where role_row.team_id = '00000000-0000-0000-0000-000000000000'::uuid
+          and role_row.role in ('review-admin', 'review-member')
+          and ($1::text is null or role_row.role = $1)
+      )
+      select m.*, count(*) over () as total_count
+      from members as m
+      order by %s %s nulls last, m.user_id asc
+      limit $2 offset $3
+    $sql$,
+    v_order_by, v_order_dir
+  ) using p_role, v_limit, v_offset;
+end;
+$_$;
+
+
+ALTER FUNCTION "api"."qry_review_get_member_workload_summary_v1"("p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_role" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "api"."qry_review_get_my_contact_status"() RETURNS "jsonb"
@@ -36553,6 +36757,17 @@ begin
     select 1
     from private.oauth_relation_capability_grants as relation_grant
     where relation_grant.capability_id = requested.capability_id
+    union all
+    select 1
+    from private.api_route_capability_aliases as alias
+    join pg_catalog.pg_proc as routine
+      on routine.pronamespace = 'api'::regnamespace and routine.proname = alias.route_name
+    join private.api_capability_grants as manifest
+      on pg_catalog.to_regprocedure(manifest.routine_identity) = routine.oid
+      and manifest.allow_authenticated
+    where alias.capability_id = requested.capability_id
+    group by alias.route_name
+    having count(distinct manifest.capability_id) = 1
   );
 
   if v_unknown_capabilities is not null then
@@ -111622,6 +111837,19 @@ CREATE TABLE IF NOT EXISTS "private"."api_capability_grants" (
 ALTER TABLE "private"."api_capability_grants" OWNER TO "postgres";
 
 
+CREATE TABLE IF NOT EXISTS "private"."api_route_capability_aliases" (
+    "route_name" "text" NOT NULL,
+    "capability_id" "text" NOT NULL,
+    CONSTRAINT "api_route_capability_aliases_capability_id_check" CHECK ((("capability_id" = "btrim"("capability_id")) AND (("length"("capability_id") >= 1) AND ("length"("capability_id") <= 128)))),
+    CONSTRAINT "api_route_capability_aliases_route_name_check" CHECK ((("route_name" = "btrim"("route_name")) AND (("length"("route_name") >= 1) AND ("length"("route_name") <= 128))))
+);
+
+ALTER TABLE ONLY "private"."api_route_capability_aliases" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "private"."api_route_capability_aliases" OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "private"."command_audit_log" (
     "id" bigint NOT NULL,
     "command" "text" NOT NULL,
@@ -116014,6 +116242,11 @@ ALTER TABLE ONLY "archive"."worker_legacy_job_table_rows"
 
 ALTER TABLE ONLY "private"."api_capability_grants"
     ADD CONSTRAINT "api_capability_grants_pkey" PRIMARY KEY ("routine_identity");
+
+
+
+ALTER TABLE ONLY "private"."api_route_capability_aliases"
+    ADD CONSTRAINT "api_route_capability_aliases_pkey" PRIMARY KEY ("route_name", "capability_id");
 
 
 
@@ -121620,6 +121853,9 @@ CREATE POLICY "Enable insert for review-admin" ON "private"."comments" FOR INSER
 
 
 
+ALTER TABLE "private"."api_route_capability_aliases" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "private"."comments" ENABLE ROW LEVEL SECURITY;
 
 
@@ -123282,9 +123518,9 @@ GRANT ALL ON FUNCTION "api"."cmd_review_save_assignment_draft"("p_review_id" "uu
 
 
 
-REVOKE ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") TO "api_internal_executor";
-GRANT ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") TO "authenticated";
+REVOKE ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") TO "api_internal_executor";
 
 
 
@@ -123864,6 +124100,7 @@ REVOKE ALL ON FUNCTION "api"."oauth_client_pre_request"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "api"."oauth_client_pre_request"() TO "anon";
 GRANT ALL ON FUNCTION "api"."oauth_client_pre_request"() TO "authenticated";
 GRANT ALL ON FUNCTION "api"."oauth_client_pre_request"() TO "service_role";
+GRANT ALL ON FUNCTION "api"."oauth_client_pre_request"() TO "api_internal_executor";
 
 
 
@@ -124439,6 +124676,12 @@ GRANT ALL ON FUNCTION "api"."qry_review_get_admin_queue_items"("p_status" "text"
 
 
 
+REVOKE ALL ON FUNCTION "api"."qry_review_get_admin_queue_items_strict_v1"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "api"."qry_review_get_admin_queue_items_strict_v1"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "api"."qry_review_get_admin_queue_items_strict_v1"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") TO "api_internal_executor";
+
+
+
 REVOKE ALL ON FUNCTION "api"."qry_review_get_admin_queue_items_v3"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "api"."qry_review_get_admin_queue_items_v3"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "api"."qry_review_get_admin_queue_items_v3"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text") TO "api_internal_executor";
@@ -124469,6 +124712,12 @@ GRANT ALL ON FUNCTION "api"."qry_review_get_admin_root_queue_items_v2"("p_status
 
 
 
+REVOKE ALL ON FUNCTION "api"."qry_review_get_capabilities_v1"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "api"."qry_review_get_capabilities_v1"() TO "authenticated";
+GRANT ALL ON FUNCTION "api"."qry_review_get_capabilities_v1"() TO "api_internal_executor";
+
+
+
 REVOKE ALL ON FUNCTION "api"."qry_review_get_comment_items"("p_review_id" "uuid", "p_scope" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "api"."qry_review_get_comment_items"("p_review_id" "uuid", "p_scope" "text") TO "api_internal_executor";
 GRANT ALL ON FUNCTION "api"."qry_review_get_comment_items"("p_review_id" "uuid", "p_scope" "text") TO "authenticated";
@@ -124490,6 +124739,12 @@ GRANT ALL ON FUNCTION "api"."qry_review_get_member_list"("p_page" integer, "p_pa
 REVOKE ALL ON FUNCTION "api"."qry_review_get_member_queue_items"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "api"."qry_review_get_member_queue_items"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text") TO "api_internal_executor";
 GRANT ALL ON FUNCTION "api"."qry_review_get_member_queue_items"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "api"."qry_review_get_member_queue_items_strict_v1"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "api"."qry_review_get_member_queue_items_strict_v1"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "api"."qry_review_get_member_queue_items_strict_v1"("p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") TO "api_internal_executor";
 
 
 
@@ -124532,6 +124787,12 @@ GRANT ALL ON FUNCTION "api"."qry_review_get_member_workload"("p_page" integer, "
 REVOKE ALL ON FUNCTION "api"."qry_review_get_member_workload_items_v1"("p_reviewer_id" "uuid", "p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "api"."qry_review_get_member_workload_items_v1"("p_reviewer_id" "uuid", "p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "api"."qry_review_get_member_workload_items_v1"("p_reviewer_id" "uuid", "p_status" "text", "p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_display_mode" "text", "p_target_table" "text", "p_query" "text") TO "api_internal_executor";
+
+
+
+REVOKE ALL ON FUNCTION "api"."qry_review_get_member_workload_summary_v1"("p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_role" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "api"."qry_review_get_member_workload_summary_v1"("p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_role" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "api"."qry_review_get_member_workload_summary_v1"("p_page" integer, "p_page_size" integer, "p_sort_by" "text", "p_sort_order" "text", "p_role" "text") TO "api_internal_executor";
 
 
 
