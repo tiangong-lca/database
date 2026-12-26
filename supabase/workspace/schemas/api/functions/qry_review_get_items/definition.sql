@@ -5,7 +5,8 @@ CREATE OR REPLACE FUNCTION "api"."qry_review_get_items"("p_review_ids" "uuid"[] 
   with actor as materialized (
     select
       auth.uid() as id,
-      private.oauth_client_has_capability('NX-REV-01') as participant_access,
+      (private.oauth_client_has_capability('NX-REV-01')
+       or private.oauth_client_has_capability('CLI-REVIEW-READ-01')) as participant_access,
       private.oauth_client_has_capability('CLI-REVIEW-AUTHOR-01') as author_access
   )
   select

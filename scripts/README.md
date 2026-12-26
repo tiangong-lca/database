@@ -20,8 +20,8 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-24
-lastReviewedCommit: a4e8290fdac69b1f178a547d519a5c3a7c62c483
+lastReviewedAt: 2026-12-26
+lastReviewedCommit: 0afec647cb28a85a92f610e2b574f2751fab1c1a
 lastReviewedNote: "Database #1081 optimizes non-Open-Data catalog, UUID-mention, display-list, PGroonga lexical, and Hybrid RPC reads with 3 user_id latest-version covering indexes, exact executor privilege restoration, PGroonga score-boundary preservation, registered pgTAP suite, and refreshed schema workspace; existing RPC signatures, security modes, and branch policy remain unchanged."
 related:
   - ../AGENTS.md

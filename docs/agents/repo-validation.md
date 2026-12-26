@@ -32,8 +32,8 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-24
-lastReviewedCommit: a4e8290fdac69b1f178a547d519a5c3a7c62c483
+lastReviewedAt: 2026-12-26
+lastReviewedCommit: 0afec647cb28a85a92f610e2b574f2751fab1c1a
 lastReviewedNote: "Database #1081 optimizes non-Open-Data catalog, UUID-mention, display-list, PGroonga lexical, and Hybrid RPC reads with 3 user_id latest-version covering indexes, exact executor privilege restoration, PGroonga score-boundary preservation, registered pgTAP suite, and refreshed schema workspace; existing RPC signatures, security modes, and branch policy remain unchanged."
 related:
   - ../../AGENTS.md
@@ -48,6 +48,30 @@ related:
 2. run the minimum proof for that change type
 3. add stronger proof only when the risk actually increases
 4. record exact commands, SQL files, and environments in the PR
+
+## Review CLI Read Capabilities and Pending-Draft Guard (#1085)
+
+Run `python scripts/check_review_metadata_contract.py`,
+`python3 scripts/check_dataset_schema_reference.py`,
+`python scripts/test_resolve_migration_head.py`,
+`python3 -B -m unittest tests/test_db_workflow.py`, and
+`python3 scripts/test_supabase_dev_workflow_contract.py` offline. On a blank
+PG17 replay, run `supabase/tests/20261226_review_cli_read_and_draft_isolation.sql`
+alongside `20261118_shared_review_opinions.sql`,
+`20261118_oauth_cli_author_review.sql`,
+`20260805_full_schema_cutover.sql`,
+`20260806_api_contract_closure.sql`,
+`20260528_function_search_path_governance.sql`, and
+`scripts/check_review_content_guards.sql`, and verify zero drift on
+`supabase/workspace/` and `supabase/workspace/database.types.ts`. Confirm that
+`CLI-REVIEW-AUTHOR-01` remains isolated, `api.qry_review_get_member_workload_summary_v1`
+redacts reviewer email, non-`NX-CMD-01` callers cannot overwrite submitted
+comments (`409 REVIEW_COMMENT_ALREADY_SUBMITTED`) or stale revisions
+(`409 REVIEW_REVISION_MISMATCH`), and all 11 privileged/state-transition and
+assignment-draft commands (`cmd_review_save_assignment_draft`, finalization,
+assignment, revocation, decision submit, quality diagnostic, contact activate,
+and role changes) remain excluded from `CLI-REVIEW-READ-01` and
+`CLI-REVIEW-DRAFT-01`.
 
 ## Phase-2 Cron Guard, DB URL Redaction, and CI Coverage (#1044)
 

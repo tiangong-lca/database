@@ -88,7 +88,8 @@ select is(
   -- Database #1028 adds one author-only review submission scope preview facade (api.qry_review_submit_scope).
   -- Database #1034 adds one brand-scoped Portal sitemap shard v3 facade (api.portal_sitemap_shard_v3).
   -- Database #1036 adds the atomic guarded batch draft save facade (api.cmd_dataset_save_draft_batch) and the service-only pgmq backlog summary facade (api.svc_pgmq_queue_backlog_summary).
-  449::bigint,
+  -- Review CLI capability split adds four read-only facades (qry_review_get_capabilities_v1, strict admin/member queues, PII-redacted workload summary).
+  453::bigint,
   'Current and historical published Result catalog readers; two demand-specific Portal readers, one additive organization dashboard v6 facade plus four Portal navigation/V3 facades: api contains the active cutover and consumer facades, including the two Open Data catalog readers and three dataset display RPCs, the reviewer Contact status and activation RPCs, eight additive Portal/Next version-search APIs, two V4, two V5 and two V6 review queues plus batch eligibility, the rejection-detail RPC, the actor-bound rejected-review report download descriptor RPC and the reviewer workload drill-down RPC, two partial-import APIs, the three manager-attested Result publication RPCs, the guarded owner-draft before-content save facade, and the five versioned v2 Time-alias protected endpoints (preflight/gate/admit/read plus the service-only execute callback), and five service-only Portal indexing facades'
 );
 
@@ -301,7 +302,8 @@ select is(
   -- Database #1004 splits the shared facet parent into kind-specific foreign keys.
   -- Database #1034 adds the validated canonical available_locales CHECK on private.display_sitemap_rows_v1.
   -- Database #1046 adds four unique identities, two restricted references and two checks.
-  1177::bigint,
+  -- Review CLI capability split adds private.api_route_capability_aliases with primary key and two trimmed-length checks (3 constraints).
+  1180::bigint,
   'Twenty-nine navigation constraints plus: all application, OAuth registry and twenty-two composite-name constraints plus ten partial-import and four whole-package constraints, the review submitted-decision constraint, the Result publication attestation and dataset display exact-version and allowlist constraints remain present, and the versioned v2 Time-alias preflight/gate/request tables carry their own reviewed constraints, alongside eighteen Portal indexing constraints'
 );
 
@@ -342,7 +344,8 @@ select is(
   -- Database #972 adds the private indexing configuration and outbox with forced RLS.
   -- Database #976 enables RLS on the private Model bundle receipt table.
   -- Database #1046 adds one private, closed correction relation.
-  163::bigint,
+  -- Review CLI capability split adds private.api_route_capability_aliases with forced RLS.
+  164::bigint,
   'RLS covers the Open Data publication relation, five new private navigation relations and existing tables plus four private composite-name relations and three private import plan/receipt relations and two private Portal indexing relations'
 );
 
