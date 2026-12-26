@@ -38,9 +38,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-24
-lastReviewedCommit: a4e8290fdac69b1f178a547d519a5c3a7c62c483
-lastReviewedNote: "Database #1081 optimizes non-Open-Data catalog, UUID-mention, display-list, PGroonga lexical, and Hybrid RPC reads with 3 user_id latest-version covering indexes, exact executor privilege restoration, PGroonga score-boundary preservation, registered pgTAP suite, and refreshed schema workspace; existing RPC signatures, security modes, and branch policy remain unchanged."
+lastReviewedAt: 2026-12-26
+lastReviewedCommit: b0793e34a60814493b5edf3afe37572dc726b358
+lastReviewedNote: "Database #1085 adds table-driven OAuth route capability aliases (private.api_route_capability_aliases), read-only review capability CLI-REVIEW-READ-01 (capabilities, strict admin/member queues, PII-redacted workload summary, and participant read access), and pending-only draft guard CLI-REVIEW-DRAFT-01 (cmd_review_save_comment_draft revision checksum and state_code=0 lock) while preserving CLI-REVIEW-AUTHOR-01 isolation and excluding all 11 privileged/state-transition/assignment-draft RPCs."
 related:
   - .docpact/config.yaml
   - docs/agents/repo-validation.md

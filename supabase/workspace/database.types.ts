@@ -692,7 +692,12 @@ export type Database = {
         Returns: Json
       }
       cmd_review_save_comment_draft: {
-        Args: { p_audit?: Json; p_json: Json; p_review_id: string }
+        Args: {
+          p_audit?: Json
+          p_expected_revision_checksum?: string
+          p_json: Json
+          p_review_id: string
+        }
         Returns: Json
       }
       cmd_review_submit: {
@@ -2452,6 +2457,40 @@ export type Database = {
           total_count: number
         }[]
       }
+      qry_review_get_admin_queue_items_strict_v1: {
+        Args: {
+          p_display_mode?: string
+          p_page?: number
+          p_page_size?: number
+          p_query?: string
+          p_sort_by?: string
+          p_sort_order?: string
+          p_status?: string
+          p_target_table?: string
+        }
+        Returns: {
+          approve_opinion_count: number
+          comment_state_codes: Json
+          completed_reviewer_count: number
+          created_at: string
+          data_id: string
+          data_version: string
+          deadline: string
+          has_rejection_info: boolean
+          id: string
+          json: Json
+          modified_at: string
+          reject_opinion_count: number
+          review_kind: string
+          reviewer_count: number
+          reviewer_id: Json
+          root_can_read: boolean
+          root_matches_status: boolean
+          state_code: number
+          target_table: string
+          total_count: number
+        }[]
+      }
       qry_review_get_admin_queue_items_v3: {
         Args: {
           p_display_mode?: string
@@ -2602,6 +2641,7 @@ export type Database = {
           total_count: number
         }[]
       }
+      qry_review_get_capabilities_v1: { Args: never; Returns: Json }
       qry_review_get_comment_items: {
         Args: { p_review_id: string; p_scope?: string }
         Returns: {
@@ -2676,6 +2716,43 @@ export type Database = {
           modified_at: string
           review_state_code: number
           reviewer_id: Json
+          total_count: number
+        }[]
+      }
+      qry_review_get_member_queue_items_strict_v1: {
+        Args: {
+          p_display_mode?: string
+          p_page?: number
+          p_page_size?: number
+          p_query?: string
+          p_sort_by?: string
+          p_sort_order?: string
+          p_status?: string
+          p_target_table?: string
+        }
+        Returns: {
+          actor_has_rejection_info: boolean
+          approve_opinion_count: number
+          comment_created_at: string
+          comment_json: Json
+          comment_modified_at: string
+          comment_state_code: number
+          completed_reviewer_count: number
+          created_at: string
+          data_id: string
+          data_version: string
+          deadline: string
+          id: string
+          json: Json
+          modified_at: string
+          reject_opinion_count: number
+          review_kind: string
+          review_state_code: number
+          reviewer_count: number
+          reviewer_id: Json
+          root_can_read: boolean
+          root_matches_status: boolean
+          target_table: string
           total_count: number
         }[]
       }
@@ -2901,6 +2978,26 @@ export type Database = {
           root_matches_status: boolean
           target_table: string
           total_count: number
+        }[]
+      }
+      qry_review_get_member_workload_summary_v1: {
+        Args: {
+          p_page?: number
+          p_page_size?: number
+          p_role?: string
+          p_sort_by?: string
+          p_sort_order?: string
+        }
+        Returns: {
+          created_at: string
+          display_name: string
+          modified_at: string
+          pending_count: number
+          reviewed_count: number
+          role: string
+          team_id: string
+          total_count: number
+          user_id: string
         }[]
       }
       qry_review_get_my_contact_status: { Args: never; Returns: Json }

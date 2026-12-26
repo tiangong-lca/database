@@ -40,6 +40,17 @@ begin
     select 1
     from private.oauth_relation_capability_grants as relation_grant
     where relation_grant.capability_id = requested.capability_id
+    union all
+    select 1
+    from private.api_route_capability_aliases as alias
+    join pg_catalog.pg_proc as routine
+      on routine.pronamespace = 'api'::regnamespace and routine.proname = alias.route_name
+    join private.api_capability_grants as manifest
+      on pg_catalog.to_regprocedure(manifest.routine_identity) = routine.oid
+      and manifest.allow_authenticated
+    where alias.capability_id = requested.capability_id
+    group by alias.route_name
+    having count(distinct manifest.capability_id) = 1
   );
 
   if v_unknown_capabilities is not null then

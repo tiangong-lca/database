@@ -1,7 +1,7 @@
-CREATE OR REPLACE FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb" DEFAULT '{}'::"jsonb", "p_expected_revision_checksum" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
-    AS $$
+    AS $_$
 declare
   v_actor uuid := auth.uid();
   v_review private.reviews%rowtype;
@@ -9,9 +9,20 @@ declare
   v_comment_json jsonb := coalesce(p_json, '{}'::jsonb);
   v_review_json jsonb;
   v_previous_comment_state integer;
+  v_expected_checksum text := nullif(pg_catalog.btrim(p_expected_revision_checksum), '');
+  v_has_cmd boolean := private.oauth_client_has_capability('NX-CMD-01');
 begin
   if v_actor is null then
     return pg_catalog.jsonb_build_object('ok', false, 'code', 'AUTH_REQUIRED', 'status', 401, 'message', 'Authentication required');
+  end if;
+  if not v_has_cmd and not private.oauth_client_has_capability('CLI-REVIEW-DRAFT-01') then
+    raise insufficient_privilege using message = 'OAuth client is not authorized for this API route';
+  end if;
+  if v_expected_checksum is not null and v_expected_checksum !~ '^[0-9a-fA-F]{64}$' then
+    return pg_catalog.jsonb_build_object(
+      'ok', false, 'code', 'INVALID_REVISION_CHECKSUM', 'status', 400,
+      'message', 'Expected revision checksum must contain 64 hexadecimal characters'
+    );
   end if;
   if coalesce(pg_catalog.jsonb_typeof(v_comment_json), 'null') <> 'object' then
     return pg_catalog.jsonb_build_object('ok', false, 'code', 'INVALID_COMMENT_JSON', 'status', 400, 'message', 'comment json must be an object');
@@ -25,7 +36,7 @@ begin
   if not found then
     return pg_catalog.jsonb_build_object('ok', false, 'code', 'REVIEW_NOT_FOUND', 'status', 404, 'message', 'Review not found');
   end if;
-  if v_review.state_code <> 1 then
+  if v_review.state_code is distinct from 1 then
     return pg_catalog.jsonb_build_object(
       'ok', false,
       'code', 'INVALID_REVIEW_STATE',
@@ -39,19 +50,42 @@ begin
     return pg_catalog.jsonb_build_object('ok', false, 'code', 'REVIEWER_REQUIRED', 'status', 403, 'message', 'Only assigned reviewers can edit review comments');
   end if;
 
+  -- Compare the locked revision only after establishing assignment. A
+  -- mismatch must not disclose the current checksum to an unrelated actor.
+  if v_expected_checksum is not null
+     and pg_catalog.lower(coalesce(v_review.submitted_revision_checksum, '')) <> pg_catalog.lower(v_expected_checksum) then
+    return pg_catalog.jsonb_build_object(
+      'ok', false, 'code', 'REVIEW_REVISION_MISMATCH', 'status', 409,
+      'message', 'The submitted review revision has changed',
+      'details', pg_catalog.jsonb_build_object(
+        'expected_revision_checksum', v_expected_checksum,
+        'current_revision_checksum', v_review.submitted_revision_checksum
+      )
+    );
+  end if;
+
   select comment_row.* into v_comment
   from private.comments as comment_row
   where comment_row.review_id = p_review_id and comment_row.reviewer_id = v_actor
   for update;
 
-  if found and v_comment.state_code not in (0, 1, -3) then
-    return pg_catalog.jsonb_build_object(
-      'ok', false,
-      'code', 'INVALID_COMMENT_STATE',
-      'status', 409,
-      'message', 'This reviewer comment can no longer be edited',
-      'details', pg_catalog.jsonb_build_object('state_code', v_comment.state_code)
-    );
+  if found then
+    if not v_has_cmd then
+      -- The legacy column is nullable. Only an explicit pending state is editable.
+      if v_comment.state_code is distinct from 0 then
+        return pg_catalog.jsonb_build_object(
+          'ok', false, 'code', 'REVIEW_COMMENT_ALREADY_SUBMITTED', 'status', 409,
+          'message', 'Submitted reviewer opinion cannot be overwritten via draft capability',
+          'details', pg_catalog.jsonb_build_object('state_code', v_comment.state_code)
+        );
+      end if;
+    elsif v_comment.state_code not in (0, 1, -3) then
+      return pg_catalog.jsonb_build_object(
+        'ok', false, 'code', 'INVALID_COMMENT_STATE', 'status', 409,
+        'message', 'This reviewer comment can no longer be edited',
+        'details', pg_catalog.jsonb_build_object('state_code', v_comment.state_code)
+      );
+    end if;
   end if;
 
   v_previous_comment_state := v_comment.state_code;
@@ -102,12 +136,12 @@ begin
     )
   );
 end;
-$$;
+$_$;
 
-ALTER FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") OWNER TO "postgres";
+ALTER FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") OWNER TO "postgres";
 
-REVOKE ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") FROM PUBLIC;
+REVOKE ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") FROM PUBLIC;
 
-GRANT ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") TO "api_internal_executor";
+GRANT ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") TO "authenticated";
 
-GRANT ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") TO "api_internal_executor";

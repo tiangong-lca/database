@@ -1,0 +1,1 @@
+COMMENT ON FUNCTION "api"."cmd_review_save_comment_draft"("p_review_id" "uuid", "p_json" "jsonb", "p_audit" "jsonb", "p_expected_revision_checksum" "text") IS 'Save an assigned active review draft with optional revision matching. Only first-party or NX-CMD-01 sessions may reopen submitted opinions.';

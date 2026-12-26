@@ -30,8 +30,8 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-24
-lastReviewedCommit: a4e8290fdac69b1f178a547d519a5c3a7c62c483
+lastReviewedAt: 2026-12-26
+lastReviewedCommit: b0793e34a60814493b5edf3afe37572dc726b358
 lastReviewedNote: "Database #1081 optimizes non-Open-Data catalog, UUID-mention, display-list, PGroonga lexical, and Hybrid RPC reads with 3 user_id latest-version covering indexes, exact executor privilege restoration, PGroonga score-boundary preservation, registered pgTAP suite, and refreshed schema workspace; existing RPC signatures, security modes, and branch policy remain unchanged."
 related:
   - ../../AGENTS.md
@@ -53,6 +53,8 @@ limits; method report adoption and actual runtime qualification remain distinct.
 ## Repo Shape
 
 This repo is organized around one checked-in Supabase project plus a generated schema-inspection workspace.
+
+Review CLI OAuth capability routing (#1085) uses the forced-RLS table `private.api_route_capability_aliases` inside `api.oauth_client_pre_request()` (with alias awareness in `api.svc_oauth_client_configure()`) so narrow read (`CLI-REVIEW-READ-01`) and pending-draft (`CLI-REVIEW-DRAFT-01`) grants coexist cleanly with first-party/Web `NX-REV-01` / `NX-CMD-01` without widening `CLI-REVIEW-AUTHOR-01`. `api.qry_review_get_capabilities_v1`, `api.qry_review_get_admin_queue_items_strict_v1`, `api.qry_review_get_member_queue_items_strict_v1`, and PII-redacted `api.qry_review_get_member_workload_summary_v1` fail closed with `42501 REVIEW_ROLE_REQUIRED` / `42501 AUTH_REQUIRED`. `api.cmd_review_save_comment_draft` accepts optional `p_expected_revision_checksum` (`400 INVALID_REVISION_CHECKSUM` / `409 REVIEW_REVISION_MISMATCH`) and locks non-`NX-CMD-01` callers to pending comments (`state_code = 0`, otherwise `409 REVIEW_COMMENT_ALREADY_SUBMITTED`), while `cmd_review_save_assignment_draft` and all review state-transition RPCs remain excluded from CLI grants.
 
 `docs/reference/dataset-table-schema-reference.md` documents the exact columns, PostgreSQL types, nullability, defaults, primary keys, and common query pitfalls (`search_text text[]`, `json jsonb` vs `json_ordered json`, and non-existent columns) for all nine `public` core tables and is kept synchronized against `supabase/workspace/schemas/public/tables/*/table.sql` by `scripts/check_dataset_schema_reference.py`.
 
