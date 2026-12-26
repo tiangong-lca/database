@@ -161,10 +161,14 @@ grant execute on function api.cmd_review_save_comment_draft(uuid, jsonb, jsonb, 
 comment on function api.cmd_review_save_comment_draft(uuid, jsonb, jsonb, text) is
   'Save an assigned active review draft with optional revision matching. Only first-party or NX-CMD-01 sessions may reopen submitted opinions.';
 
+-- Restore the canonical NX-CMD-01 capability if persistent Dev still carried
+-- the legacy CLI-RPC-01 backfill from 20260831120000, matching 20260831130000.
 update private.api_capability_grants
-set routine_identity = 'api.cmd_review_save_comment_draft(uuid, jsonb, jsonb, text)'
-where routine_identity = 'api.cmd_review_save_comment_draft(uuid, jsonb, jsonb)'
-  and capability_id = 'NX-CMD-01'
+set
+  routine_identity = 'api.cmd_review_save_comment_draft(uuid, jsonb, jsonb, text)',
+  capability_id = 'NX-CMD-01'
+where pg_catalog.replace(routine_identity, ' ', '') = 'api.cmd_review_save_comment_draft(uuid,jsonb,jsonb)'
+  and capability_id in ('NX-CMD-01', 'CLI-RPC-01')
   and allow_authenticated and not allow_anon and not allow_service_role;
 
 insert into private.api_route_capability_aliases (route_name, capability_id)
