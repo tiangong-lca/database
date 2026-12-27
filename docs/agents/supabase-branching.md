@@ -22,8 +22,8 @@ checkPaths:
   - .github/workflows/supabase-dev.yml
   - .env.supabase.dev.local.example
   - .env.supabase.main.local.example
-lastReviewedAt: 2026-12-26
-lastReviewedCommit: 0afec647cb28a85a92f610e2b574f2751fab1c1a
+lastReviewedAt: 2026-12-27
+lastReviewedCommit: e8a100385c77cf2b0f251ebb83eec3fa431e98ce
 lastReviewedNote: "Database #1081 optimizes non-Open-Data catalog, UUID-mention, display-list, PGroonga lexical, and Hybrid RPC reads with 3 user_id latest-version covering indexes, exact executor privilege restoration, PGroonga score-boundary preservation, registered pgTAP suite, and refreshed schema workspace; existing RPC signatures, security modes, and branch policy remain unchanged."
 related:
   - ../../AGENTS.md

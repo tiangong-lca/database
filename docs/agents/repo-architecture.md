@@ -30,8 +30,8 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-26
-lastReviewedCommit: b0793e34a60814493b5edf3afe37572dc726b358
+lastReviewedAt: 2026-12-27
+lastReviewedCommit: e8a100385c77cf2b0f251ebb83eec3fa431e98ce
 lastReviewedNote: "Database #1081 optimizes non-Open-Data catalog, UUID-mention, display-list, PGroonga lexical, and Hybrid RPC reads with 3 user_id latest-version covering indexes, exact executor privilege restoration, PGroonga score-boundary preservation, registered pgTAP suite, and refreshed schema workspace; existing RPC signatures, security modes, and branch policy remain unchanged."
 related:
   - ../../AGENTS.md
@@ -2068,7 +2068,7 @@ selected kind.
 
 Snapshot auto-enqueue terminal guard (Database #842): under the existing request advisory lock, the service facade reuses active work, returns `SNAPSHOT_BUILD_BLOCKED` for blockage, and returns `SNAPSHOT_BUILD_FAILED` for the latest same-actor/request failure or cancellation regardless of retryability. It never inserts a replacement draft for those outcomes. A partial snapshot-request history index bounds this lookup. Existing explicit service-only `private.worker_retry_job` recovery requeues the same canonical job; a changed build contract has a new request key. Live source edits do not implicitly clear a same-key failure. Successful previous jobs retain normal refresh behavior, since request keys do not bind mutable dataset content.
 
-Database #846 adds `api.svc_lca_calculation_export(uuid,uuid,text,boolean)`: service-only, live manager authorization, completed package/result binding, server-resolved immutable Bundle, default Parquet and five allowed formats. The read mode never admits work. Explicit enqueue deduplicates all statuses under a request advisory lock; failures remain until explicit Worker retry. Worker job results provide lease-fenced export metadata independently of immutable package readiness. No numerical result or package is rewritten by export status transitions.
+Database #846 adds `api.svc_lca_calculation_export(uuid,uuid,text,boolean)`: service-only, live manager authorization, completed package/result binding, server-resolved immutable Bundle, default Parquet and six allowed formats (extended with `matrix_report_xlsx` in Database #1089). The read mode never admits work. Explicit enqueue deduplicates all statuses under a request advisory lock; failures remain until explicit Worker retry. Worker job results provide lease-fenced export metadata independently of immutable package readiness. No numerical result or package is rewritten by export status transitions.
 
 ## Opaque calculation identities
 

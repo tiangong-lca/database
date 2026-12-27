@@ -36323,7 +36323,7 @@ begin
   ) then
     return api.lcia_result_error('not_data_product_manager', 403, 'not data product manager');
   end if;
-  if p_format is null or p_format not in ('parquet', 'csv', 'lcia_xlsx', 'lcia_csv', 'audit') then
+  if p_format is null or p_format not in ('parquet', 'csv', 'lcia_xlsx', 'lcia_csv', 'audit', 'matrix_report_xlsx') then
     return api.lcia_result_error('invalid_export_format', 400, 'invalid export format');
   end if;
   select * into v_package from private.lcia_result_packages where id = p_package_id;
