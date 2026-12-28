@@ -38,9 +38,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-27
-lastReviewedCommit: e8a100385c77cf2b0f251ebb83eec3fa431e98ce
-lastReviewedNote: "Database #1085 adds table-driven OAuth route capability aliases (private.api_route_capability_aliases), read-only review capability CLI-REVIEW-READ-01 (capabilities, strict admin/member queues, PII-redacted workload summary, and participant read access), and pending-only draft guard CLI-REVIEW-DRAFT-01 (cmd_review_save_comment_draft revision checksum and state_code=0 lock) while preserving CLI-REVIEW-AUTHOR-01 isolation and excluding all 11 privileged/state-transition/assignment-draft RPCs."
+lastReviewedAt: "2026-12-29"
+lastReviewedCommit: "0aa75adcfe5f04757bcafa5e684024fc45a50448"
+lastReviewedNote: "Extended fail-closed linux-kvm routing to dev pushes and populated migration upgrade jobs and replaced cargo install docpact with verified prebuilt 0.1.9."
 related:
   - .docpact/config.yaml
   - docs/agents/repo-validation.md

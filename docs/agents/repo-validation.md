@@ -32,9 +32,9 @@ checkPaths:
   - scripts/docpact
   - scripts/docpact-gate.sh
   - scripts/install-git-hooks.sh
-lastReviewedAt: 2026-12-26
-lastReviewedCommit: b0793e34a60814493b5edf3afe37572dc726b358
-lastReviewedNote: "Database #1081 optimizes non-Open-Data catalog, UUID-mention, display-list, PGroonga lexical, and Hybrid RPC reads with 3 user_id latest-version covering indexes, exact executor privilege restoration, PGroonga score-boundary preservation, registered pgTAP suite, and refreshed schema workspace; existing RPC signatures, security modes, and branch policy remain unchanged."
+lastReviewedAt: "2026-12-29"
+lastReviewedCommit: "0aa75adcfe5f04757bcafa5e684024fc45a50448"
+lastReviewedNote: "Extended fail-closed linux-kvm routing to dev pushes and populated migration upgrade jobs and replaced cargo install docpact with verified prebuilt 0.1.9."
 related:
   - ../../AGENTS.md
   - ../../.docpact/config.yaml
