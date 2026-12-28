@@ -13,8 +13,8 @@ if [[ "${SCOPE_CLOSURE_UPGRADE_ALLOW_RESET:-}" != "isolated" ]]; then
   echo "Refusing local reset without SCOPE_CLOSURE_UPGRADE_ALLOW_RESET=isolated." >&2
   exit 2
 fi
-if [[ "${GITHUB_ACTIONS:-}" != "true" || "${RUNNER_ENVIRONMENT:-}" != "github-hosted" || "${GITHUB_WORKSPACE:-}" != "$repo_root" ]]; then
-  echo "Refusing reset outside the matching GitHub-hosted ephemeral workspace." >&2
+if [[ "${GITHUB_ACTIONS:-}" != "true" || "${GITHUB_WORKSPACE:-}" != "$repo_root" || ( "${RUNNER_ENVIRONMENT:-}" != "github-hosted" && ! ( "${RUNNER_ENVIRONMENT:-}" == "self-hosted" && "${RUNNER_NAME:-}" == tglkvm-* ) ) ]]; then
+  echo "Refusing reset outside a matching ephemeral CI workspace." >&2
   exit 2
 fi
 if [[ -n "${DOCKER_HOST:-}" || -n "${DOCKER_CONTEXT:-}" ]]; then
